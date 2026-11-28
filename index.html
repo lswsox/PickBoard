@@ -19,6 +19,8 @@ header h1.tip::after{content:attr(data-tip);position:absolute;left:0;top:calc(10
 header h1.tip:hover::after{opacity:1}
 header h1 small{font-size:12px;color:var(--sub);font-weight:normal}
 button{font:inherit;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+a.manualLink{font:inherit;padding:5px 10px;border:1px solid #c7d2fe;border-radius:6px;background:#eef2ff;color:#4338ca;text-decoration:none;white-space:nowrap}
+a.manualLink:hover{background:#e0e7ff}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button.danger{color:var(--danger)}
 button:disabled{opacity:.45;cursor:default}
@@ -224,6 +226,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <button id="btnMerge" disabled>평가 병합하기</button>
   <button id="btnCsv" disabled>순위표 CSV</button>
   <button id="btnClear" class="danger" disabled>저장 데이터 삭제</button>
+  <a id="btnManual" class="manualLink" href="PickBoard_manual_v1.0.html" target="_blank" rel="noopener" title="도움말을 새 창에서 엽니다">📖 도움말</a>
   <input type="file" id="importFile" accept=".json,application/json" hidden>
   <input type="file" id="mergeFile" accept=".json,application/json" hidden>
 </header>
@@ -243,7 +246,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
     </div>
     <div class="scroll">
       <table id="listTable">
-        <colgroup><col style="width:42px"><col><col style="width:60px"><col style="width:50px"><col style="width:78px"><col style="width:78px"><col style="width:92px"></colgroup>
+        <colgroup><col style="width:42px"><col><col style="width:60px"><col style="width:60px"><col style="width:78px"><col style="width:78px"><col style="width:92px"></colgroup>
         <thead><tr>
           <th title="현재 보이는 목록의 일련번호">No.</th>
           <th class="sortable" data-key="name" title="지원자 이름으로 정렬">지원자</th>
