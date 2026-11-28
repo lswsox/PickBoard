@@ -164,6 +164,11 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .evaluator input.need{border-color:var(--danger);background:#fff5f5}
 .meta{color:var(--sub);font-size:12px}
 dialog{border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(680px,94vw)}
+#asgDlg{width:min(460px,94vw)}
+.asgField{display:flex;align-items:center;gap:8px;margin:12px 0 8px;font-weight:600}
+.asgField input{flex:1;font:inherit;font-weight:normal;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+#asgChips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+#asgChipsWrap[hidden]{display:none}
 .exGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
 .exGrid fieldset{border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-width:0}
 .exList{max-height:260px;overflow:auto}
@@ -246,7 +251,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <section id="paneList">
     <div class="head listHead"><strong>포트폴리오 <span id="count"></span></strong>
       <span class="tools">
-        <button id="btnAssign" class="small act" disabled title="선택한 포트폴리오의 담당자를 상단 평가자 이름으로 지정">담당자 지정</button>
+        <button id="btnAssign" class="small act" disabled title="선택한 포트폴리오의 담당자를 지정합니다 (이름을 고르거나 입력)">담당자 지정</button>
         <button id="btnUnassign" class="small act" disabled title="선택한 포트폴리오의 담당자 지정을 해제">담당자 해제</button>
         <span class="toolSep"></span>
         <button id="btnFilterAsg" class="small" disabled title="선택한 담당자가 지정된 포트폴리오만 표시">담당자 필터 ▾</button>
@@ -295,6 +300,16 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
     <div id="preview"><div class="empty">순위표에서 포트폴리오를 선택하세요.</div></div>
   </section>
 </main>
+
+<dialog id="asgDlg">
+  <h3>담당자 지정</h3>
+  <div id="asgInfo" class="mgNote"></div>
+  <label class="asgField">담당자 이름 <input id="asgName" list="asgNames" maxlength="40" autocomplete="off" placeholder="이름 입력"></label>
+  <datalist id="asgNames"></datalist>
+  <div id="asgChipsWrap"><div class="mgNote">기존 이름에서 고르기</div><div id="asgChips"></div></div>
+  <div class="mgNote" style="margin-top:8px">지정한 사람은 '<b id="asgWho"></b>'(상단 평가자 칸)으로 기록됩니다. 점수·코멘트의 입력자는 바뀌지 않습니다.</div>
+  <div class="dlgBtns"><button id="asgCancel">취소</button><button id="asgOk" class="primary">지정</button></div>
+</dialog>
 
 <dialog id="exportDlg">
   <h3>평가 내보내기</h3>
@@ -990,15 +1005,22 @@ document.addEventListener("pointerdown", e => {
 });
 
 /* 담당 평가자 일괄 지정 / 해제 */
-function assign(clear) {
+/* assign(clear, name): name = 담당자로 지정할 이름. 지정한 사람(assigneeBy)은 상단 평가자 칸의 이름으로 기록 */
+function selectedForAssign() {
+  const names = visibleNames.filter(n => selected.has(n));   // 필터로 숨긴 포트폴리오는 바꾸지 않는다
+  if (!names.length) say("포트폴리오 리스트에서 포트폴리오를 먼저 선택하세요. (Shift+클릭: 범위, Ctrl+클릭: 추가)", true);
+  return names;
+}
+function assign(clear, name = "") {
   const who = requireEvaluator();
   if (!who) return;
-  const names = visibleNames.filter(n => selected.has(n));   // 필터로 숨긴 포트폴리오는 바꾸지 않는다
-  if (!names.length) return say("포트폴리오 리스트에서 포트폴리오를 먼저 선택하세요. (Shift+클릭: 범위, Ctrl+클릭: 추가)", true);
-  const value = clear ? "" : who;
+  const names = selectedForAssign();
+  if (!names.length) return;
+  const value = clear ? "" : name.trim().slice(0, 40);
+  if (!clear && !value) return;
   const others = names.filter(n => (record(n)?.assignee || "") && record(n).assignee !== value);
   if (others.length && !confirm(`${names.length}개 중 ${others.length}개는 이미 다른 담당자가 있습니다.\n` +
-      (clear ? "담당자 지정을 해제할까요?" : `'${who}'(으)로 바꿀까요?`))) return;
+      (clear ? "담당자 지정을 해제할까요?" : `'${value}'(으)로 바꿀까요?`))) return;
   const now = Date.now();
   for (const n of names) {
     const rec = ensureRecord(n);
@@ -1008,9 +1030,39 @@ function assign(clear) {
   save();
   refreshViews();
   if (!$("filterPop").hidden) renderFilterPop();
-  say(clear ? `포트폴리오 ${names.length}개의 담당자 지정을 해제했습니다.` : `포트폴리오 ${names.length}개의 담당자를 '${who}'(으)로 지정했습니다.`);
+  say(clear ? `포트폴리오 ${names.length}개의 담당자 지정을 해제했습니다.` : `포트폴리오 ${names.length}개의 담당자를 '${value}'(으)로 지정했습니다.`);
 }
-$("btnAssign").onclick = () => assign(false);
+/* 담당자 지정 창: 이름을 고르거나 입력 (평가자 칸을 바꾸지 않고 다른 사람에게 배정) */
+function knownPeople() {
+  const set = new Set();
+  for (const r of Object.values(project.data.candidates)) for (const k of ["assignee", "scoreBy", "commentBy", "coverBy", "assigneeBy"]) if (r?.[k]) set.add(r[k]);
+  const me = $("evaluator").value.trim();
+  if (me) set.add(me);
+  return [...set].sort(collator.compare);
+}
+$("btnAssign").onclick = () => {
+  if (!requireEvaluator()) return;
+  const names = selectedForAssign();
+  if (!names.length) return;
+  const d = $("asgDlg"), people = knownPeople();
+  $("asgInfo").textContent = `선택한 포트폴리오 ${names.length}개` + (names.length <= 3 ? ` (${names.join(", ")})` : ` (${names.slice(0, 3).join(", ")} 외 ${names.length - 3}개)`) + "의 담당자를 정합니다.";
+  $("asgNames").replaceChildren(...people.map(n => el("option", { value: n })));
+  $("asgChips").replaceChildren(...people.map(n => el("button", { type: "button", className: "small", textContent: n, onclick: () => { $("asgName").value = n; $("asgName").focus(); } })));
+  $("asgChipsWrap").hidden = !people.length;
+  $("asgName").value = $("evaluator").value.trim();
+  $("asgWho").textContent = $("evaluator").value.trim();
+  d.showModal();
+  $("asgName").select();
+};
+const asgSubmit = () => {
+  const v = $("asgName").value.trim();
+  if (!v) { $("asgName").focus(); return; }
+  $("asgDlg").close();
+  assign(false, v);
+};
+$("asgOk").onclick = asgSubmit;
+$("asgName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); asgSubmit(); } };
+$("asgCancel").onclick = () => $("asgDlg").close();
 $("btnUnassign").onclick = () => assign(true);
 function reveal(name, flash = false) {
   const card = cards.get(name);
