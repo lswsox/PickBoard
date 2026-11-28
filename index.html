@@ -460,9 +460,11 @@ function setScore(name, value) {
   const who = requireEvaluator();
   if (!who) { refreshViews(); return; }
   if (current !== name) select(name);   // 선택하지 않은 카드의 점수를 바꾸면 그 카드를 선택
+  const next = value === null || !Number.isFinite(value) ? null : clampScore(value);
+  if (next === scoreOf(name)) { refreshViews(name); return; }   // 값이 그대로면(100점에서 +5 등) 입력 기록을 남기지 않음
   const rec = ensureRecord(name);
-  if (value === null || !Number.isFinite(value)) { delete rec.score; delete rec.pos; }
-  else rec.score = clampScore(value);
+  if (next === null) { delete rec.score; delete rec.pos; }
+  else rec.score = next;
   rec.scoreBy = who; rec.scoreAt = Date.now();
   save();
   refreshViews(name);
@@ -482,6 +484,8 @@ function applyDrop(name, above, below) {   // above, below: 놓은 위치의 바
   const who = requireEvaluator();
   if (!who) return;
   if (current !== name) select(name);
+  const vis = ranking().ranked.filter(passFilter), at = vis.indexOf(name);
+  if (at >= 0 && vis[at - 1] === above && vis[at + 1] === below) { refreshViews(name); return; }   // 제자리에 놓으면 변경 없음
   const others = ranking().ranked.filter(n => n !== name);
   others.forEach((n, i) => { record(n).pos = i; });
   const sa = above !== undefined ? scoreOf(above) : null;
@@ -777,6 +781,8 @@ function renderBoard() {
 /* 드래그: 순위가 매겨진 카드들 사이 어디에 놓을지 계산 */
 let dragName = null;
 function dropIndex(y) {
+  const div = $("board").querySelector(".divider");   // "미평가" 구분선 아래는 놓을 수 없는 구역
+  if (div && y > div.getBoundingClientRect().top) return { index: -1, others: [], unscoredArea: true };
   const others = ranking().ranked.filter(n => n !== dragName && passFilter(n));   // 화면에 보이는 평가 카드만
   for (let i = 0; i < others.length; i++) {
     const r = cards.get(others[i]).getBoundingClientRect();
@@ -786,10 +792,11 @@ function dropIndex(y) {
 }
 $("boardScroll").addEventListener("dragover", e => {
   if (!dragName || !$("showRanked").checked) return;
+  const { index, others, unscoredArea } = dropIndex(e.clientY);
+  const line = $("dropLine");
+  if (unscoredArea) { line.style.display = "none"; return; }   // 놓기 불가 표시
   e.preventDefault();
   e.dataTransfer.dropEffect = "move";
-  const { index, others } = dropIndex(e.clientY);
-  const line = $("dropLine");
   let top = 6;
   if (index < others.length) top = cards.get(others[index]).offsetTop - 6;
   else if (others.length) { const last = cards.get(others.at(-1)); top = last.offsetTop + last.offsetHeight + 2; }
@@ -799,6 +806,10 @@ $("boardScroll").addEventListener("dragover", e => {
   if (e.clientY < rect.top + 40) sc.scrollTop -= 14;
   else if (e.clientY > rect.bottom - 40) sc.scrollTop += 14;
 });
+/* 탐색기에서 파일을 실수로 끌어다 놓아도 페이지가 그 파일로 바뀌지 않게 */
+for (const ev of ["dragover", "drop"]) window.addEventListener(ev, e => {
+  if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect = "none"; }
+});
 $("boardScroll").addEventListener("dragleave", e => {
   if (!$("boardScroll").contains(e.relatedTarget)) $("dropLine").style.display = "none";
 });
@@ -806,8 +817,9 @@ $("boardScroll").addEventListener("drop", e => {
   if (!dragName || !$("showRanked").checked) return;
   e.preventDefault();
   const name = dragName;
-  const { index, others } = dropIndex(e.clientY);
+  const { index, others, unscoredArea } = dropIndex(e.clientY);
   $("dropLine").style.display = "none";
+  if (unscoredArea) return;
   applyDrop(name, others[index - 1], others[index]);
 });
 
