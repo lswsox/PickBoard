@@ -1,12 +1,1481 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PickBoard</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 외부 통신 차단: 지원자 자료는 이 브라우저 밖으로 보내지 않는다 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; media-src blob:; frame-src blob:; object-src blob:; base-uri 'none'; form-action 'none'">
+<title>PickBoard v1.0</title>
+<style>
+:root{--bg:#f4f5f7;--panel:#fff;--line:#d9dce1;--text:#1d2129;--sub:#6b7280;--accent:#2563eb;--sel:#e8f0fe;--danger:#c0262d;--c1:540px;--c2:530px;--thumb:72px;--cardw:calc(var(--thumb) * 6 + 4px * 5 + 18px)}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;font:14px/1.5 "Segoe UI","Malgun Gothic",sans-serif;background:var(--bg);color:var(--text)}
+body.resizing{cursor:col-resize;user-select:none}
+body.resizing iframe,body.resizing video{pointer-events:none}
+header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0 8px 0 0}
+header h1.tip{position:relative;cursor:default}
+header h1.tip::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:20;background:#1f2328;color:#fff;font-size:12px;font-weight:normal;white-space:nowrap;padding:4px 8px;border-radius:5px;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .12s}
+header h1.tip:hover::after{opacity:1}
+header h1 small{font-size:12px;color:var(--sub);font-weight:normal}
+button{font:inherit;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:var(--danger)}
+button:disabled{opacity:.45;cursor:default}
+.spacer{flex:1}
+#status{padding:4px 12px;color:var(--sub);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
+#status .err{color:var(--danger)}
+#status{align-items:center}
+.statusLeft{display:flex;align-items:center;gap:10px;min-width:0}
+#msg{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#btnToggleList{flex:none}
+#loading{display:flex;align-items:center;gap:10px;padding:6px 12px;background:#eef3fe;border-bottom:1px solid var(--line)}
+#loading[hidden]{display:none}
+#loading progress{width:320px;height:12px}
+#loadText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+main{flex:1;min-height:0;display:grid;grid-template-columns:var(--c1) 10px var(--c2) 10px minmax(0,1fr);padding:8px}
+main.listHidden{grid-template-columns:var(--c2) 10px minmax(0,1fr)}
+main.listHidden #paneList,main.listHidden #split1{display:none}
+#btnToggleList.on{border-color:var(--accent);color:var(--accent);background:var(--sel)}
+.split{cursor:col-resize;position:relative;touch-action:none}
+.split::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:2px;background:transparent;border-radius:1px}
+.split:hover::after,.split.active::after{background:var(--accent)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+section.activePane{border-color:#9db8f5}
+section.activePane>.head{box-shadow:inset 0 -2px 0 var(--accent)}
+.head{padding:8px 10px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;justify-content:space-between;min-height:42px}
+.head strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scroll{overflow:auto;flex:1;min-height:0}
+.empty{color:var(--sub);padding:16px;text-align:center}
+
+/* 1열: 지원자 리스트 */
+#listTable{width:100%;min-width:500px;border-collapse:collapse;table-layout:fixed}
+#listTable th{position:sticky;top:0;z-index:1;background:#f7f8fa;border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:5px 6px;text-align:left;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
+#listTable th:last-child{border-right:0}
+#listTable th.sortable{cursor:pointer}
+#listTable th.sortable:hover{background:#eceff3}
+#listTable th .arrow{color:var(--accent);margin-left:3px;font-size:11px}
+#listTable td{padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#listTable tbody tr{cursor:pointer;user-select:none}
+#listTable tbody tr:hover td{background:#f5f7fb}
+#listTable tbody tr[aria-selected="true"] td{background:#d6e4fd}
+#listTable tbody tr[aria-current="true"] td{font-weight:700}
+.listHead{position:relative;flex-wrap:wrap}
+.tools{display:flex;gap:4px;flex-wrap:wrap}
+button.small{padding:2px 8px;font-size:12px}
+button.act{background:#e6f4ec;border-color:#3d9a6a;color:#136c45;font-weight:600}
+button.act:hover:not(:disabled){background:#d2ecdd}
+.toolSep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
+#btnFilter.on,#btnFilterAsg.on{border-color:var(--accent);color:var(--accent);background:var(--sel)}
+#filterPop{position:absolute;top:calc(100% - 2px);right:8px;z-index:5;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:8px 10px;min-width:210px;max-height:340px;overflow:auto}
+#filterPop[hidden]{display:none}
+#filterPop label{display:flex;gap:6px;align-items:center;margin:3px 0;white-space:nowrap}
+#filterPop label span{margin-left:auto;color:var(--sub);font-size:12px;padding-left:12px}
+#filterPop .row{display:flex;gap:4px;margin-top:6px;border-top:1px solid var(--line);padding-top:6px}
+body.locked .scorebox button,body.locked .scorebox input,body.locked .handle{opacity:.35;pointer-events:none}
+body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
+#listTable td.num{text-align:right}
+#listTable td.dim{color:var(--sub)}
+.rank{width:28px;font-weight:bold;flex:none}
+.name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score{color:var(--sub);flex:none}
+
+/* 2열: 순위표 */
+#board{position:relative;padding:8px;width:max-content;min-width:100%}
+.card{width:var(--cardw);border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px;background:#fff}
+.card.unscored{background:#e6e8ec;border-color:#cfd3da}
+.card.unscored .ccomment{background:#f3f4f6}
+.card[aria-current="true"]{background:#7fa6f2;border-color:#1d4ed8;box-shadow:0 0 0 3px #1d4ed8}
+.card[aria-current="true"] .cname,.card[aria-current="true"] .crank{color:#0b1f4d}
+.card.dragging{opacity:.4}
+.card.flash{animation:flash .9s}
+@keyframes flash{from{background:#fff3c4}to{background:#fff}}
+.ctop{display:flex;align-items:center;gap:8px;min-width:0}
+.handle{cursor:grab;color:var(--sub);font-size:18px;line-height:1;padding:2px 4px;user-select:none}
+.handle:active{cursor:grabbing}
+.crank{font-size:18px;font-weight:bold;min-width:32px}
+.boardFilters{display:flex;gap:12px;align-items:center;font-weight:600;white-space:nowrap}
+.boardFilters label{display:flex;align-items:center;gap:4px;cursor:pointer;user-select:none}
+.boardFilters span{color:var(--sub);font-weight:normal}
+.cgrade{font-size:17px;font-weight:800;min-width:34px;text-align:center;padding:0 5px;border-radius:5px;line-height:1.5}
+.cgrade:empty{display:none}
+.g-A{color:#0f7b3f}.cgrade.g-A{background:#dcf5e6}
+.g-B{color:#1d4ed8}.cgrade.g-B{background:#dfe8fd}
+.g-C{color:#a16207}.cgrade.g-C{background:#fdf2c8}
+.g-D{color:#c2410c}.cgrade.g-D{background:#fde4d4}
+.g-F{color:#b91c1c}.cgrade.g-F{background:#fbdcdc}
+.cname{flex:1;min-width:0;font-size:16px;font-weight:700;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.scorebox{display:flex;align-items:center;gap:4px;flex:none}
+.scorebox button{padding:2px 8px;font-weight:bold}
+.scorebox input{width:64px;text-align:right;font:inherit;border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+.thumbs{display:grid;grid-template-columns:repeat(6,var(--thumb));grid-auto-rows:var(--thumb);gap:4px;margin:8px 0 6px}
+.thumb{width:var(--thumb);height:var(--thumb);border:1px solid var(--line);border-radius:4px;background:#eef0f3;padding:0;position:relative;overflow:hidden;color:var(--sub);font-size:11px;font-weight:bold}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.thumb .play{position:absolute;right:3px;bottom:1px;color:#fff;text-shadow:0 0 3px #000;font-size:12px}
+.thumb.none{visibility:hidden}
+.nomedia{height:var(--thumb);margin:8px 0 6px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);border-radius:4px;color:var(--sub);font-size:12px}
+.ccomment{display:block;width:100%;height:calc(1.5em * 3 + 10px);resize:none;font:inherit;line-height:1.5;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:#fff;color:var(--text)}
+.ccomment:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.thumb .star{position:absolute;left:2px;top:1px;color:#ffd43b;text-shadow:0 0 3px #000;font-size:13px}
+.divider{width:var(--cardw);margin:14px 0 8px;padding-top:8px;border-top:2px dashed var(--line);color:var(--sub);font-weight:bold}
+#board .empty{width:var(--cardw);text-align:left;padding:8px 4px}
+#dropLine{position:absolute;left:8px;width:var(--cardw);height:3px;background:var(--accent);border-radius:2px;pointer-events:none;display:none}
+
+/* 3열: 상세 정보 */
+#detailInfo{color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#btnCover{margin-left:auto;flex:none}
+#btnCover.isCover{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}
+#mediaNav{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--line)}
+#mediaNav[hidden]{display:none}
+#mediaNav button{padding:3px 12px}
+#mediaPos{font-weight:600;min-width:56px;text-align:center}
+#mediaName{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+#files{display:flex;gap:4px;flex-wrap:wrap;padding:6px;border-bottom:1px solid var(--line);max-height:64px;overflow:auto}
+#files:empty{display:none}
+#files button{padding:2px 8px;font-size:12px}
+#files button[aria-current="true"]{border-color:var(--accent);color:var(--accent)}
+#preview{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center}
+/* 전체 화면: 파일 목록은 숨기고 미디어를 크게 */
+#paneDetail:fullscreen{border:0;border-radius:0;background:#111}
+#paneDetail:fullscreen .head,#paneDetail:fullscreen #mediaNav{background:#1f2328;color:#e6e6e6;border-color:#333}
+#paneDetail:fullscreen #mediaName,#paneDetail:fullscreen #detailInfo{color:#b8bcc4}
+#paneDetail:fullscreen #files{display:none}
+#paneDetail:fullscreen #preview{background:#111}
+#paneDetail:fullscreen #preview .empty{color:#b8bcc4}
+#btnFullscreen.on{border-color:var(--accent);color:var(--accent);background:var(--sel)}
+#preview iframe{width:100%;height:100%;border:0}
+#preview img,#preview video{width:100%;height:100%;object-fit:contain}   /* 창 크기에 맞춰 확대·축소 */
+#preview pre{align-self:stretch;width:100%;margin:0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.evaluator{display:flex;align-items:center;gap:6px;margin-right:10px;font-weight:600}
+.evaluator input{width:120px;font:inherit;font-weight:normal;border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.evaluator input.need{border-color:var(--danger);background:#fff5f5}
+.meta{color:var(--sub);font-size:12px}
+dialog{border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(680px,94vw)}
+dialog h3{margin:0 0 6px}
+#mgTable{width:100%;border-collapse:collapse;margin:10px 0;table-layout:fixed}
+#mgTable th,#mgTable td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+#mgTable th{background:#f7f8fa;width:90px}
+#mgTable td div{max-height:120px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#mgRules{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0 0 10px}
+#mgRules label{display:flex;align-items:center;gap:6px;margin:4px 0}
+#mgRules select{font:inherit}
+.mgNote{color:var(--sub);font-size:12px}
+.dlgBtns{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:12px}
+@media (max-width:900px){body{height:auto}main{grid-template-columns:1fr}.split{display:none}section{min-height:320px;margin-bottom:8px}#preview{height:60vh;flex:none}}
+</style>
 </head>
 <body>
-  <h1>PickBoard</h1>
-  <p>선발 현황판</p>
+<header>
+  <h1 class="tip" data-tip="제작: 이상원">PickBoard <small>v1.0</small></h1>
+  <label class="evaluator">평가자 <input id="evaluator" placeholder="이름 입력" maxlength="40" autocomplete="off"></label>
+  <button id="btnPick" class="primary">자료 폴더 지정</button>
+  <button id="btnRecent" hidden>최근 폴더 다시 열기</button>
+  <button id="btnRefresh" disabled>새로고침</button>
+  <span class="spacer"></span>
+  <button id="btnExport" disabled>평가 내보내기</button>
+  <button id="btnImport" disabled>평가 가져오기</button>
+  <button id="btnMerge" disabled>평가 병합하기</button>
+  <button id="btnCsv" disabled>순위표 CSV</button>
+  <button id="btnClear" class="danger" disabled>저장 데이터 삭제</button>
+  <input type="file" id="importFile" accept=".json,application/json" hidden>
+  <input type="file" id="mergeFile" accept=".json,application/json" hidden>
+</header>
+<div id="status"><span class="statusLeft"><span id="msg">[자료 폴더 지정]을 눌러 지원자 자료의 루트 폴더를 선택하세요.</span><button id="btnToggleList" class="small on" title="지원자 리스트 숨기기/보이기">◀ 지원자 리스트</button></span><span id="saved"></span></div>
+<div id="loading" hidden><progress id="prog"></progress><span id="loadText"></span></div>
+<main id="main">
+  <section id="paneList">
+    <div class="head listHead"><strong>지원자 <span id="count"></span></strong>
+      <span class="tools">
+        <button id="btnAssign" class="small act" disabled title="선택한 지원자의 담당자를 상단 평가자 이름으로 지정">담당자 지정</button>
+        <button id="btnUnassign" class="small act" disabled title="선택한 지원자의 담당자 지정을 해제">담당자 해제</button>
+        <span class="toolSep"></span>
+        <button id="btnFilterAsg" class="small" disabled title="선택한 담당자가 지정된 지원자만 표시">담당자 필터 ▾</button>
+        <button id="btnFilter" class="small" disabled title="선택한 평가자가 점수·코멘트·대표 썸네일을 입력한 지원자만 표시">평가자 필터 ▾</button>
+      </span>
+      <div id="filterPop" hidden></div>
+    </div>
+    <div class="scroll">
+      <table id="listTable">
+        <colgroup><col style="width:42px"><col style="width:60px"><col><col style="width:50px"><col style="width:78px"><col style="width:78px"><col style="width:92px"></colgroup>
+        <thead><tr>
+          <th title="현재 보이는 목록의 일련번호">No.</th>
+          <th class="sortable" data-key="rank" title="순위로 정렬">순위</th>
+          <th class="sortable" data-key="name" title="지원자 이름으로 정렬">지원자</th>
+          <th>점수</th>
+          <th class="sortable" data-key="assignee" title="담당자로 정렬">담당자</th>
+          <th class="sortable" data-key="by" title="마지막으로 수정한 평가자로 정렬">평가자</th>
+          <th class="sortable" data-key="at" title="마지막 수정 시간으로 정렬">수정 시간</th>
+        </tr></thead>
+        <tbody id="list"></tbody>
+      </table>
+    </div>
+  </section>
+  <div class="split" id="split1" role="separator" aria-orientation="vertical" title="드래그하여 너비 조절 (더블클릭: 기본값)"></div>
+  <section id="paneBoard">
+    <div class="head" title="100점 만점 · ⠿ 끌어서 순위 변경"><strong>순위표</strong>
+      <span class="boardFilters">
+        <label><input type="checkbox" id="showRanked" checked> 평가 <span id="cntRanked"></span></label>
+        <label><input type="checkbox" id="showUnscored" checked> 미평가 <span id="cntUnscored"></span></label>
+      </span>
+    </div>
+    <div class="scroll" id="boardScroll"><div id="board"><div class="empty">자료 폴더를 지정하세요.</div></div></div>
+  </section>
+  <div class="split" id="split2" role="separator" aria-orientation="vertical" title="드래그하여 너비 조절 (더블클릭: 기본값)"></div>
+  <section id="paneDetail">
+    <div class="head"><strong id="title">상세 정보</strong><span id="detailInfo"></span></div>
+    <div id="files"></div>
+    <div id="mediaNav" hidden>
+      <button id="btnPrevMedia" title="이전 미디어 (←)">◀ 이전</button>
+      <span id="mediaPos"></span>
+      <button id="btnNextMedia" title="다음 미디어 (→)">다음 ▶</button>
+      <button id="btnFullscreen" title="상세 보기를 전체 화면으로 (Esc: 종료)">⛶ 전체 화면으로 보기</button>
+      <span id="mediaName"></span>
+      <button id="btnCover" title="지금 보고 있는 이미지·영상을 순위표의 첫 번째 썸네일로 지정">☆ 대표 썸네일로 지정</button>
+    </div>
+    <div id="preview"><div class="empty">순위표에서 지원자를 선택하세요.</div></div>
+  </section>
+</main>
+
+<dialog id="mergeDlg">
+  <h3>병합 충돌</h3>
+  <div id="mgInfo"></div>
+  <table id="mgTable">
+    <tr><th></th><th style="width:auto">현재 PickBoard</th><th style="width:auto">가져온 파일</th></tr>
+    <tr><th>값</th><td><div id="mgAv"></div></td><td><div id="mgBv"></div></td></tr>
+    <tr><th>평가자</th><td id="mgAb"></td><td id="mgBb"></td></tr>
+    <tr><th>입력 시각</th><td id="mgAt"></td><td id="mgBt"></td></tr>
+  </table>
+  <fieldset id="mgRules">
+    <legend>어떤 값을 남길까요?</legend>
+    <label><input type="radio" name="mgRule" value="latest" checked> 1. 가장 최신 업데이트 기준 <span class="mgNote" id="mgLatestNote"></span></label>
+    <label><input type="radio" name="mgRule" value="evaluator" id="mgRuleEval"> 2. 평가자 선택 <select id="mgEval" aria-label="우선할 평가자"></select> <span class="mgNote" id="mgEvalNote"></span></label>
+    <label><input type="radio" name="mgRule" value="manual"> 3. 수동 선택
+      <select id="mgSide" aria-label="남길 값"><option value="a">현재 PickBoard 값</option><option value="b">가져온 파일 값</option></select></label>
+  </fieldset>
+  <label><input type="checkbox" id="mgSticky"> 이후 동일한 규칙 적용</label>
+  <div class="mgNote" id="mgStickyNote">평가자 규칙은 양쪽 모두 그 평가자가 아닌 충돌이 나오면 다시 묻습니다.</div>
+  <div class="dlgBtns"><button id="mgCancel">병합 취소</button><button id="mgApply" class="primary">적용</button></div>
+</dialog>
+
+<script>
+"use strict";
+const VERSION = "1.0";
+const $ = id => document.getElementById(id);
+const collator = new Intl.Collator("ko", { numeric: true });
+
+let project = null;          // {id, name, handle, data:{format, candidates}, updatedAt}
+let folders = new Map();     // 지원자 이름 -> [{path, handle, key}]
+let current = null;          // 선택한 지원자 이름
+let objectUrl = null;
+let previewSeq = 0;
+let recent = null;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function say(text, isError = false) { $("msg").textContent = text; $("msg").className = isError ? "err" : ""; }
+const putOwn = (obj, key, value) => Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
+const fmt = v => String(Math.round(v * 100) / 100);
+
+/* ---------- 브라우저 저장 (IndexedDB) ---------- */
+const dbReady = new Promise((resolve, reject) => {
+  const req = indexedDB.open("pickboard", 1);
+  req.onupgradeneeded = () => req.result.createObjectStore("projects", { keyPath: "id" });
+  req.onsuccess = () => resolve(req.result);
+  req.onerror = () => reject(req.error);
+});
+async function tx(mode, fn) {
+  const db = await dbReady;
+  return new Promise((resolve, reject) => {
+    const t = db.transaction("projects", mode);
+    const req = fn(t.objectStore("projects"));
+    t.oncomplete = () => resolve(req.result);
+    t.onerror = t.onabort = () => reject(t.error);
+  });
+}
+async function save() {
+  project.updatedAt = Date.now();
+  try {
+    await tx("readwrite", s => s.put(project));
+    $("saved").textContent = "브라우저에 저장됨 " + new Date().toLocaleTimeString("ko-KR");
+  } catch (e) {
+    say("저장 실패: " + e.message + " — [결과 내보내기]로 백업하세요.", true);
+  }
+}
+
+/* ---------- 데이터: 100점 만점 단일 점수 ---------- */
+const clampScore = v => Math.round(Math.min(100, Math.max(0, v)) * 100) / 100;
+/* v1.01~1.02(평가 항목별 점수) 기록은 모든 항목을 채점한 경우에만 100점 기준으로 환산한다 */
+/* 점수와 코멘트는 각각 누가(By), 언제(At, ms) 입력했는지 함께 기록한다.
+   At이 있으면 그 항목을 "입력한 적 있음"으로 본다(점수를 지운 것도 기록). 이전 기록은 At=0, By="" */
+const metaOf = (by, at) => ({ by: typeof by === "string" ? by.slice(0, 100) : "", at: Number.isFinite(at) && at >= 0 ? at : null });
+function normalize(data) {
+  const out = { format: 3, candidates: {} };
+  const crit = Array.isArray(data?.criteria) ? data.criteria : null;
+  const full = crit ? crit.reduce((a, c) => a + (Number(c?.max) || 0), 0) : 0;
+  const src = data?.candidates && typeof data.candidates === "object" ? data.candidates : {};
+  for (const [name, r] of Object.entries(src)) {
+    let score = Number.isFinite(r?.score) ? r.score : null;
+    if (score === null && crit && full > 0 && r?.scores && crit.every(c => Number.isFinite(r.scores[c?.id])))
+      score = crit.reduce((a, c) => a + r.scores[c.id], 0) / full * 100;
+    const rec = { comment: String(r?.comment ?? "") };
+    if (score !== null) {
+      rec.score = clampScore(score);
+      if (Number.isFinite(r?.pos)) rec.pos = r.pos;
+    }
+    const sm = metaOf(r?.scoreBy, r?.scoreAt), cm = metaOf(r?.commentBy, r?.commentAt);
+    if (sm.at !== null) { rec.scoreBy = sm.by; rec.scoreAt = sm.at; }
+    else if (score !== null) { rec.scoreBy = ""; rec.scoreAt = 0; }
+    if (cm.at !== null) { rec.commentBy = cm.by; rec.commentAt = cm.at; }
+    else if (rec.comment) { rec.commentBy = ""; rec.commentAt = 0; }
+    const am = metaOf(r?.assigneeBy, r?.assigneeAt);   // 담당 평가자: 값, 지정한 사람, 지정 시각
+    if (am.at !== null) { rec.assignee = String(r?.assignee ?? "").slice(0, 100); rec.assigneeBy = am.by; rec.assigneeAt = am.at; }
+    const vm = metaOf(r?.coverBy, r?.coverAt);   // 대표 썸네일: 지원자 폴더 안의 파일 경로 목록 (최대 6개, 왼쪽부터)
+    if (vm.at !== null) {
+      const list = Array.isArray(r?.cover) ? r.cover : (r?.cover ? [r.cover] : []);
+      rec.cover = [...new Set(list.filter(x => typeof x === "string" && x).map(x => x.slice(0, 1000)))].slice(0, 6);
+      rec.coverBy = vm.by; rec.coverAt = vm.at;
+    }
+    putOwn(out.candidates, name, rec);
+  }
+  return out;
+}
+const record = name => Object.hasOwn(project.data.candidates, name) ? project.data.candidates[name] : null;
+function ensureRecord(name) {
+  if (!record(name)) putOwn(project.data.candidates, name, { comment: "" });
+  return record(name);
+}
+const scoreOf = name => { const s = record(name)?.score; return Number.isFinite(s) ? s : null; };
+
+/* 점수 높은 순. 동점이면 드래그로 정한 위치(pos), 그다음 이름순. 동점은 같은 순위. */
+function ranking() {
+  const names = [...folders.keys()];
+  const ranked = names.filter(n => scoreOf(n) !== null).sort((a, b) =>
+    (scoreOf(b) - scoreOf(a)) || ((record(a).pos ?? Infinity) - (record(b).pos ?? Infinity)) || collator.compare(a, b));
+  const unscored = names.filter(n => scoreOf(n) === null).sort(collator.compare);
+  const rankOf = new Map();
+  ranked.forEach((n, i) => rankOf.set(n, i && scoreOf(ranked[i - 1]) === scoreOf(n) ? rankOf.get(ranked[i - 1]) : i + 1));
+  return { ranked, unscored, rankOf };
+}
+
+function requireEvaluator() {
+  const who = $("evaluator").value.trim();
+  if (!who) { say("먼저 상단의 [평가자] 칸에 이름을 입력하세요. 점수와 코멘트에 입력자가 기록됩니다.", true); $("evaluator").focus(); }
+  return who || null;
+}
+function setScore(name, value) {
+  const who = requireEvaluator();
+  if (!who) { refreshViews(); return; }
+  if (current !== name) select(name);   // 선택하지 않은 카드의 점수를 바꾸면 그 카드를 선택
+  const rec = ensureRecord(name);
+  if (value === null || !Number.isFinite(value)) { delete rec.score; delete rec.pos; }
+  else rec.score = clampScore(value);
+  rec.scoreBy = who; rec.scoreAt = Date.now();
+  save();
+  refreshViews(name);
+}
+/* 학점표 (점수 하한 기준) */
+const GRADES = [[95, "A+"], [90, "A"], [85, "B+"], [80, "B"], [75, "C+"], [70, "C"], [65, "D+"], [60, "D"], [0, "F"]];
+const GRADE_RANGE = { "A+": "95~100", A: "90~94", "B+": "85~89", B: "80~84", "C+": "75~79", C: "70~74", "D+": "65~69", D: "60~64", F: "0~59" };
+const gradeOf = s => s === null ? null : GRADES.find(([min]) => s >= min)[1];
+const gradeClass = g => "g-" + g[0];
+function stepScore(name, delta) {
+  const s = scoreOf(name);
+  setScore(name, (s ?? 50) + delta);   // 미평가면 50점에서 시작
+}
+
+/* 드래그로 놓은 위치의 위·아래 지원자 점수의 중간값을 넣는다 */
+function applyDrop(name, above, below) {   // above, below: 놓은 위치의 바로 위·아래에 보이는 지원자
+  const who = requireEvaluator();
+  if (!who) return;
+  if (current !== name) select(name);
+  const others = ranking().ranked.filter(n => n !== name);
+  others.forEach((n, i) => { record(n).pos = i; });
+  const sa = above !== undefined ? scoreOf(above) : null;
+  const sb = below !== undefined ? scoreOf(below) : null;
+  let v;
+  if (sa === null && sb === null) v = scoreOf(name) ?? 50;
+  else if (sa === null) v = Math.min(100, sb + 1);      // 맨 위: 1위보다 1점 높게
+  else if (sb === null) v = Math.max(0, sa - 1);        // 맨 아래: 마지막보다 1점 낮게
+  else v = (sa + sb) / 2;
+  const rec = ensureRecord(name);
+  rec.score = clampScore(v);
+  const pa = above !== undefined ? record(above).pos : null, pb = below !== undefined ? record(below).pos : null;
+  rec.pos = pa === null ? (pb === null ? 0 : pb - 0.5) : (pb === null ? pa + 0.5 : (pa + pb) / 2);
+  rec.scoreBy = who; rec.scoreAt = Date.now();
+  save();
+  refreshViews(name);
+  say(`${name}: ${fmt(rec.score)}점 입력` + (sa !== null && sb !== null && sa === sb ? " (위·아래가 동점이라 같은 점수)" : ""));
+}
+
+/* ---------- 폴더 읽기 + 진행률 ---------- */
+async function walk(dir, prefix, out, tick) {   // 지원자 폴더 아래 모든 하위 폴더를 뒤진다
+  for await (const [name, handle] of dir.entries()) {
+    if (name.startsWith(".") || name === "Thumbs.db" || name === "desktop.ini") continue;
+    if (handle.kind === "file") { out.push({ path: prefix + name, handle }); tick(); }
+    else await walk(handle, prefix + name + "/", out, tick);
+  }
+}
+let lastPaint = 0;
+function showProgress(done, total, text) {
+  const now = performance.now();
+  if (done !== total && now - lastPaint < 80) return;
+  lastPaint = now;
+  $("loading").hidden = false;
+  if (total) { $("prog").max = total; $("prog").value = done; } else $("prog").removeAttribute("value");
+  $("loadText").textContent = text;
+}
+const MENU = ["btnPick", "btnRecent", "btnRefresh", "btnExport", "btnImport", "btnMerge", "btnCsv", "btnClear"];
+let menuState = null;
+function setBusy(busy) {
+  if (busy) { menuState = MENU.map(id => $(id).disabled); MENU.forEach(id => $(id).disabled = true); }
+  else if (menuState) { MENU.forEach((id, i) => $(id).disabled = menuState[i]); menuState = null; }
+  if (!busy) $("loading").hidden = true;
+}
+async function scan() {
+  lastPaint = 0;
+  showProgress(0, 0, "폴더 목록을 읽는 중…");
+  const dirs = [];
+  for await (const [name, handle] of project.handle.entries())
+    if (handle.kind === "directory" && !name.startsWith(".")) dirs.push([name, handle]);
+  const next = new Map();
+  let fileCount = 0;
+  for (let i = 0; i < dirs.length; i++) {
+    const [name, handle] = dirs[i];
+    const files = [];
+    const label = () => `지원자 ${i + 1} / ${dirs.length} 읽는 중 · ${name} · 파일 ${fileCount}개`;
+    showProgress(i, dirs.length, label());
+    await walk(handle, "", files, () => { fileCount++; showProgress(i, dirs.length, label()); });
+    files.sort((a, b) => collator.compare(a.path, b.path));
+    files.forEach(f => { f.key = name + "/" + f.path; });
+    next.set(name, files);
+  }
+  showProgress(dirs.length, dirs.length, `완료 · 지원자 ${dirs.length}명 · 파일 ${fileCount}개`);
+  folders = next;
+  resetThumbs();
+}
+async function openFolder(handle) {
+  const all = await tx("readonly", s => s.getAll());
+  let found = null;
+  for (const p of all) {
+    if (await p.handle.isSameEntry(handle)) { found = p; break; }
+  }
+  project = found || { id: crypto.randomUUID(), name: handle.name, data: { format: 3, candidates: {} } };
+  project.data = normalize(project.data);
+  project.handle = handle;
+  current = null;
+  selected = new Set(); anchor = null;
+  resetFilters();
+  loadLastViewed();
+  setBusy(true);
+  try { await scan(); } finally { setBusy(false); }
+  await save();
+  for (const id of ["btnRefresh", "btnExport", "btnImport", "btnMerge", "btnCsv", "btnClear", "btnFilter", "btnFilterAsg"]) $(id).disabled = false;
+  $("btnRecent").hidden = true;
+  say(folders.size ? `폴더: ${handle.name}` : `폴더: ${handle.name} — 하위 폴더가 없습니다. 지원자별 폴더가 들어 있는 루트 폴더를 선택하세요.`, !folders.size);
+  renderAll();
+}
+
+/* ---------- 썸네일 (화면 근처의 카드만, 최대 3개씩 동시에 만든다) ---------- */
+const EXT = s => s.split(".").pop().toLowerCase();
+const IMAGE = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp"]);
+const VIDEO = new Set(["mp4", "webm", "mov", "m4v"]);
+const MIME = {
+  pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
+  webp: "image/webp", bmp: "image/bmp", mp4: "video/mp4", webm: "video/webm", mov: "video/mp4", m4v: "video/mp4",
+  mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg"
+};
+const isVisual = p => IMAGE.has(EXT(p)) || VIDEO.has(EXT(p));
+/* 순위표 썸네일 6칸: 지정한 대표 썸네일(왼쪽부터 지정 순서) → 남은 칸은 이미지·영상 → PDF 순으로 채움 */
+const coversOf = name => (name && project && Array.isArray(record(name)?.cover)) ? record(name).cover : [];
+function mediaOf(files, name) {
+  const byPath = new Map(files.map(f => [f.path, f]));
+  const picked = coversOf(name).map(p => byPath.get(p)).filter(Boolean);
+  const rest = [...files.filter(f => isVisual(f.path)), ...files.filter(f => EXT(f.path) === "pdf")].filter(f => !picked.includes(f));
+  return [...picked, ...rest].slice(0, 6);
+}
+let thumbCache = new Map(), thumbQueue = [], thumbActive = 0, thumbGen = 0;
+const cards = new Map();
+function resetThumbs() {
+  thumbGen++;
+  thumbQueue = [];
+  for (const p of thumbCache.values()) p.then(u => u && URL.revokeObjectURL(u));
+  thumbCache = new Map();
+  for (const c of cards.values()) thumbObserver.unobserve(c);
+  cards.clear();
+}
+const canvasUrl = c => new Promise(r => c.toBlob(b => r(b ? URL.createObjectURL(b) : null), "image/jpeg", 0.8));
+function drawThumb(src, w, h) {
+  const H = 160, W = Math.max(1, Math.round(w / h * H));
+  const c = el("canvas", { width: W, height: H });
+  c.getContext("2d").drawImage(src, 0, 0, W, H);
+  return canvasUrl(c);
+}
+const waitEvent = (node, ok, ms) => new Promise((res, rej) => {
+  const t = setTimeout(() => rej(new Error("timeout")), ms);
+  node.addEventListener(ok, () => { clearTimeout(t); res(); }, { once: true });
+  node.addEventListener("error", () => { clearTimeout(t); rej(new Error("error")); }, { once: true });
+});
+async function makeThumb(item) {
+  const ext = EXT(item.path);
+  const file = await item.handle.getFile();
+  if (IMAGE.has(ext)) {
+    const bmp = await createImageBitmap(file, { resizeHeight: 160, resizeQuality: "medium" });
+    try { return await drawThumb(bmp, bmp.width, bmp.height); } finally { bmp.close(); }
+  }
+  if (VIDEO.has(ext)) {
+    const url = URL.createObjectURL(new Blob([file], { type: MIME[ext] }));
+    const v = el("video", { muted: true, preload: "metadata", src: url });
+    try {
+      await waitEvent(v, "loadedmetadata", 8000);
+      v.currentTime = Math.min(1, (v.duration || 0) / 10);
+      await waitEvent(v, "seeked", 8000);
+      return await drawThumb(v, v.videoWidth, v.videoHeight);
+    } finally { v.removeAttribute("src"); v.load(); URL.revokeObjectURL(url); }
+  }
+  return null;
+}
+function requestThumb(tile, item) {
+  if (!thumbCache.has(item.key)) {
+    thumbCache.set(item.key, new Promise(resolve => thumbQueue.push({ item, resolve, gen: thumbGen })));
+    pump();
+  }
+  thumbCache.get(item.key).then(url => {
+    if (!url) return;
+    tile.querySelector(".label")?.remove();
+    tile.prepend(el("img", { src: url, alt: "" }));
+  });
+}
+function pump() {
+  while (thumbActive < 3 && thumbQueue.length) {
+    const job = thumbQueue.shift();
+    if (job.gen !== thumbGen) { job.resolve(null); continue; }
+    thumbActive++;
+    makeThumb(job.item).catch(() => null).then(url => {
+      if (job.gen !== thumbGen && url) { URL.revokeObjectURL(url); url = null; }
+      job.resolve(url);
+    }).finally(() => { thumbActive--; pump(); });
+  }
+}
+const thumbObserver = new IntersectionObserver(entries => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    thumbObserver.unobserve(e.target);
+    const media = mediaOf(folders.get(e.target.dataset.name) || [], e.target.dataset.name);
+    e.target.querySelectorAll(".thumb[data-i]").forEach(t => {
+      const item = media[t.dataset.i];
+      if (item && isVisual(item.path)) requestThumb(t, item);
+    });
+  }
+}, { root: $("boardScroll"), rootMargin: "400px 0px" });
+
+/* ---------- 2열: 순위표 ---------- */
+function scoreBox(name, keepInput) {
+  const input = el("input", { type: "number", min: 0, max: 100, step: "any", placeholder: "–", ariaLabel: name + " 점수" });
+  input.onchange = () => {
+    const v = input.value.trim() === "" ? null : input.valueAsNumber;
+    if (v !== scoreOf(name)) setScore(name, Number.isNaN(v) ? null : v);
+  };
+  input.onkeydown = e => { if (e.key === "Enter") input.blur(); };
+  input.disabled = !$("evaluator").value.trim();
+  keepInput(input);
+  return [
+    el("button", { textContent: "−5", title: "5점 내리기", onclick: () => stepScore(name, -5) }),
+    input,
+    el("button", { textContent: "+5", title: "5점 올리기", onclick: () => stepScore(name, +5) })
+  ];
+}
+function buildCard(name) {
+  const card = el("div", { className: "card" });
+  card.dataset.name = name;
+  const handle = el("span", { className: "handle", textContent: "⠿", title: "끌어서 순위 변경", draggable: !!$("evaluator").value.trim() });
+  const rank = el("span", { className: "crank" });
+  const grade = el("span", { className: "cgrade" });
+  const cname = el("span", { className: "cname", textContent: name, title: name, onclick: () => select(name) });
+  let input;
+  const box = el("span", { className: "scorebox" }, ...scoreBox(name, i => { input = i; }));
+  const media = mediaOf(folders.get(name), name);
+  const covers = coversOf(name);
+  const thumbs = media.length
+    ? el("div", { className: "thumbs" }, ...Array.from({ length: 6 }, (_, i) => {
+        const item = media[i];
+        if (!item) return el("span", { className: "thumb none" });
+        const ext = EXT(item.path);
+        const t = el("button", { className: "thumb", title: item.path, onclick: () => select(name, item) },
+          el("span", { className: "label", textContent: ext.toUpperCase() }));
+        if (VIDEO.has(ext)) t.append(el("span", { className: "play", textContent: "▶" }));
+        if (covers.includes(item.path)) { t.append(el("span", { className: "star", textContent: "★" })); t.title = "대표 썸네일 · " + item.path; }
+        t.dataset.i = i;
+        return t;
+      }))
+    : el("div", { className: "nomedia", textContent: "미디어 파일 없음" });
+  const comment = el("textarea", { className: "ccomment", placeholder: "코멘트 입력", ariaLabel: name + " 코멘트" });
+  comment.onfocus = () => { if (current !== name) select(name); };
+  comment.oninput = () => {
+    const who = requireEvaluator();
+    if (!who) { comment.value = record(name)?.comment || ""; return; }
+    const rec = ensureRecord(name);
+    rec.comment = comment.value;
+    rec.commentBy = who; rec.commentAt = Date.now();
+    comment.title = metaTitle(name);
+    clearTimeout(listTimer); listTimer = setTimeout(renderList, 400);
+    save();
+  };
+  card.append(el("div", { className: "ctop" }, handle, rank, grade, box, cname), thumbs, comment);
+  card.refs = { rank, input, comment, grade };
+
+  handle.ondragstart = e => {
+    dragName = name;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", name);
+    e.dataTransfer.setDragImage(card, 24, 20);
+    requestAnimationFrame(() => card.classList.add("dragging"));
+  };
+  handle.ondragend = () => { card.classList.remove("dragging"); dragName = null; $("dropLine").style.display = "none"; };
+  thumbObserver.observe(card);
+  return card;
+}
+function updateCard(card, name, rank) {
+  const { rank: r, input, comment, grade } = card.refs;
+  const g = gradeOf(scoreOf(name));
+  grade.textContent = g || "";
+  grade.className = "cgrade" + (g ? " " + gradeClass(g) : "");
+  grade.title = g ? `학점 ${g} (${GRADE_RANGE[g]}점)` : "";
+  r.textContent = rank ?? "–";
+  const s = scoreOf(name);
+  if (document.activeElement !== input) input.value = s === null ? "" : fmt(s);
+  if (document.activeElement !== comment) comment.value = record(name)?.comment || "";
+  comment.title = metaTitle(name);
+  card.setAttribute("aria-current", name === current);
+  card.classList.toggle("unscored", scoreOf(name) === null);   // 미평가 카드는 회색
+}
+function cardFor(name, rank) {
+  if (!cards.has(name)) cards.set(name, buildCard(name));
+  const card = cards.get(name);
+  updateCard(card, name, rank);
+  return card;
+}
+function renderBoard() {
+  const line = $("dropLine") || el("div", { id: "dropLine" });
+  if (!folders.size) {
+    $("board").replaceChildren(el("div", { className: "empty", textContent: project ? "지원자 폴더가 없습니다." : "자료 폴더를 지정하세요." }), line);
+    return;
+  }
+  const all = ranking(), rankOf = all.rankOf;   // 순위 번호는 전체 기준 유지
+  const ranked = all.ranked.filter(passFilter), unscored = all.unscored.filter(passFilter);   // 지원자 리스트의 담당자·평가자 필터 적용
+  const nodes = [];
+  $("cntRanked").textContent = ranked.length; $("cntUnscored").textContent = unscored.length;
+  const showR = $("showRanked").checked, showU = $("showUnscored").checked;
+  if (showR) {
+    if (!ranked.length) nodes.push(el("div", { className: "empty", textContent: "점수를 입력하거나 카드를 ⠿로 끌어 올려 순위를 매기세요." }));
+    for (const name of ranked) nodes.push(cardFor(name, rankOf.get(name)));
+  }
+  if (showU && unscored.length) {
+    if (showR) nodes.push(el("div", { className: "divider", textContent: `미평가 ${unscored.length}명` }));
+    for (const name of unscored) nodes.push(cardFor(name, null));
+  }
+  if (!showR && !showU) nodes.push(el("div", { className: "empty", textContent: "평가 / 미평가 중 하나 이상을 체크하세요." }));
+  nodes.push(line);
+  $("board").replaceChildren(...nodes);
+}
+
+/* 드래그: 순위가 매겨진 카드들 사이 어디에 놓을지 계산 */
+let dragName = null;
+function dropIndex(y) {
+  const others = ranking().ranked.filter(n => n !== dragName && passFilter(n));   // 화면에 보이는 평가 카드만
+  for (let i = 0; i < others.length; i++) {
+    const r = cards.get(others[i]).getBoundingClientRect();
+    if (y < r.top + r.height / 2) return { index: i, others };
+  }
+  return { index: others.length, others };
+}
+$("boardScroll").addEventListener("dragover", e => {
+  if (!dragName || !$("showRanked").checked) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  const { index, others } = dropIndex(e.clientY);
+  const line = $("dropLine");
+  let top = 6;
+  if (index < others.length) top = cards.get(others[index]).offsetTop - 6;
+  else if (others.length) { const last = cards.get(others.at(-1)); top = last.offsetTop + last.offsetHeight + 2; }
+  line.style.top = top + "px";
+  line.style.display = "block";
+  const sc = $("boardScroll"), rect = sc.getBoundingClientRect();   // 가장자리에서 자동 스크롤
+  if (e.clientY < rect.top + 40) sc.scrollTop -= 14;
+  else if (e.clientY > rect.bottom - 40) sc.scrollTop += 14;
+});
+$("boardScroll").addEventListener("dragleave", e => {
+  if (!$("boardScroll").contains(e.relatedTarget)) $("dropLine").style.display = "none";
+});
+$("boardScroll").addEventListener("drop", e => {
+  if (!dragName || !$("showRanked").checked) return;
+  e.preventDefault();
+  const name = dragName;
+  const { index, others } = dropIndex(e.clientY);
+  $("dropLine").style.display = "none";
+  applyDrop(name, others[index - 1], others[index]);
+});
+
+/* ---------- 1열: 지원자 리스트 ---------- */
+/* 평가 수정 이력으로 관리하는 항목: 점수, 코멘트, 대표 썸네일 */
+const EDIT_FIELDS = ["score", "comment", "cover"];
+/* 마지막 수정: 세 항목 중 가장 나중에 입력한 쪽 */
+function lastEdit(name) {
+  const r = record(name);
+  if (!r) return null;
+  let best = null;
+  for (const f of EDIT_FIELDS) {
+    const at = r[f + "At"];
+    if (Number.isFinite(at) && (!best || at > best.at)) best = { by: r[f + "By"] || "", at, field: f };
+  }
+  return best;
+}
+const shortWhen = at => {
+  if (!at) return "–";
+  const d = new Date(at), p = n => String(n).padStart(2, "0");
+  return `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+/* 정렬 기준: 열 제목을 누르면 그 기준으로, 다시 누르면 반대 방향. 값이 없는 지원자는 항상 아래로 */
+const SORT_DEFAULT_DIR = { rank: 1, name: 1, assignee: 1, by: 1, at: -1 };
+let sortState = { key: "rank", dir: 1 };
+try { const v = JSON.parse(localStorage.getItem("pickboard.sort") || "null"); if (v && v.key in SORT_DEFAULT_DIR && (v.dir === 1 || v.dir === -1)) sortState = v; } catch {}
+document.querySelectorAll("#listTable th.sortable").forEach(th => {
+  th.onclick = () => {
+    const key = th.dataset.key;
+    sortState = sortState.key === key ? { key, dir: -sortState.dir } : { key, dir: SORT_DEFAULT_DIR[key] };
+    try { localStorage.setItem("pickboard.sort", JSON.stringify(sortState)); } catch {}
+    renderList();
+  };
+});
+function sortedNames(ranked, unscored) {
+  const order = new Map([...ranked, ...unscored].map((n, i) => [n, i]));
+  const { key, dir } = sortState;
+  const value = n => key === "rank" ? (scoreOf(n) === null ? null : order.get(n))
+    : key === "name" ? n
+    : key === "assignee" ? (record(n)?.assignee || null)
+    : key === "by" ? (lastEdit(n)?.by || null)
+    : (lastEdit(n) ? lastEdit(n).at : null);
+  return [...order.keys()].sort((a, b) => {
+    const va = value(a), vb = value(b);
+    if (va === null || vb === null) return (va === null) - (vb === null) || order.get(a) - order.get(b);
+    const c = typeof va === "string" ? collator.compare(va, vb) : va - vb;
+    return c * dir || order.get(a) - order.get(b);
+  });
+}
+function renderList() {
+  document.querySelectorAll("#listTable th.sortable").forEach(th => {
+    const on = th.dataset.key === sortState.key;
+    th.querySelector(".arrow")?.remove();
+    if (on) th.append(el("span", { className: "arrow", textContent: sortState.dir === 1 ? "▲" : "▼" }));
+    th.setAttribute("aria-sort", on ? (sortState.dir === 1 ? "ascending" : "descending") : "none");
+  });
+  if (!project) return;
+  const { ranked, unscored, rankOf } = ranking();
+  visibleNames = sortedNames(ranked, unscored).filter(passFilter);
+  $("list").replaceChildren(...visibleNames.map((name, i) => {
+    const s = scoreOf(name), last = lastEdit(name), asg = record(name)?.assignee || "";
+    const tr = el("tr", { tabIndex: 0, title: name },
+      el("td", { className: "num dim", textContent: i + 1 }),
+      el("td", { className: "num", textContent: rankOf.get(name) ?? "–" }),
+      el("td", { textContent: name }),
+      el("td", { className: "num" + (s === null ? " dim" : ""), textContent: s === null ? "–" : fmt(s) }),
+      el("td", { className: asg ? "" : "dim", textContent: asg || "–" }),
+      el("td", { className: last?.by ? "" : "dim", textContent: last ? (last.by || "기록 없음") : "–" }),
+      el("td", { className: "dim", textContent: last ? shortWhen(last.at) : "–" }));
+    tr.dataset.name = name;
+    tr.onclick = e => rowClick(name, e);
+    tr.onkeydown = e => { if (e.key === "Enter") rowClick(name, e); };
+    return tr;
+  }));
+  if (!visibleNames.length && anyFilter())
+    $("list").append(el("tr", {}, el("td", { colSpan: 7, className: "dim", style: "text-align:center;padding:16px", textContent: "필터 조건에 맞는 지원자가 없습니다." })));
+  const missing = Object.keys(project.data.candidates).filter(n => !folders.has(n)).length;
+  countText = `${folders.size}명 (평가 ${ranked.length})` + (anyFilter() ? ` · 필터 ${visibleNames.length}명 표시` : "") + (missing ? ` · 폴더 없는 기록 ${missing}` : "");
+  updateSelectionUI();
+}
+
+/* 선택: 클릭 = 한 명, Ctrl+클릭 = 추가/제외, Shift+클릭 = 범위 */
+let selected = new Set(), anchor = null, visibleNames = [], countText = "";
+function rowClick(name, e) {
+  if (e.shiftKey && anchor && visibleNames.includes(anchor)) {
+    const a = visibleNames.indexOf(anchor), b = visibleNames.indexOf(name);
+    const range = visibleNames.slice(Math.min(a, b), Math.max(a, b) + 1);
+    if (!(e.ctrlKey || e.metaKey)) selected = new Set();
+    range.forEach(n => selected.add(n));
+    updateSelectionUI();
+  } else if (e.ctrlKey || e.metaKey) {
+    if (selected.has(name)) selected.delete(name); else selected.add(name);
+    anchor = name;
+    updateSelectionUI();
+  } else {
+    selected = new Set([name]);
+    anchor = name;
+    select(name, undefined, true);
+    reveal(name);
+  }
+}
+function updateSelectionUI() {
+  for (const tr of $("list").rows) {
+    tr.setAttribute("aria-selected", selected.has(tr.dataset.name));
+    tr.setAttribute("aria-current", tr.dataset.name === current);
+  }
+  const shown = visibleNames.filter(n => selected.has(n)).length;
+  $("count").textContent = countText + (shown > 1 ? ` · ${shown}명 선택` : "");
+  $("btnAssign").disabled = $("btnUnassign").disabled = !project || !shown || !$("evaluator").value.trim();
+}
+
+/* 필터 2종: 담당자 필터(지정된 담당자), 평가자 필터(점수·코멘트를 마지막으로 입력한 평가자).
+   두 필터를 함께 쓰면 두 조건을 모두 만족하는 지원자만 표시 */
+const NO_VALUE = "\u0000none";
+const FILTERS = {
+  assignee: { btn: "btnFilterAsg", label: "담당자 필터", none: "(담당자 없음)", note: "지정된 담당자 기준",
+    values: n => [record(n)?.assignee].filter(Boolean) },
+  evaluator: { btn: "btnFilter", label: "평가자 필터", none: "(평가자 없음)", note: "점수·코멘트·대표 썸네일을 마지막으로 입력한 평가자 기준",
+    values: n => [...new Set(EDIT_FIELDS.map(f => record(n)?.[f + "By"]).filter(Boolean))] }
+};
+const filterSets = { assignee: null, evaluator: null };   // null = 전체 표시
+let openFilter = null;
+const anyFilter = () => Object.values(filterSets).some(Boolean);
+function passFilter(n) {
+  return Object.entries(filterSets).every(([k, set]) => {
+    if (!set) return true;
+    const v = FILTERS[k].values(n);
+    return v.length ? v.some(e => set.has(e)) : set.has(NO_VALUE);
+  });
+}
+function renderFilterPop() {
+  const f = FILTERS[openFilter], set = filterSets[openFilter];
+  const counts = new Map();
+  let none = 0;
+  for (const n of folders.keys()) {
+    const v = f.values(n);
+    if (!v.length) none++;
+    for (const e of v) counts.set(e, (counts.get(e) || 0) + 1);
+  }
+  const box = (value, label, count) => {
+    const cb = el("input", { type: "checkbox", checked: !set || set.has(value) });
+    cb.dataset.value = value;
+    cb.onchange = applyFilterFromPop;
+    return el("label", {}, cb, label, el("span", { textContent: count + "명" }));
+  };
+  const btn = $(f.btn);   // 누른 버튼의 오른쪽 끝에 맞춰 연다 (창 밖으로 잘리지 않도록)
+  $("filterPop").style.left = "auto";
+  $("filterPop").style.right = Math.max(4, btn.offsetParent.clientWidth - btn.offsetLeft - btn.offsetWidth) + "px";
+  $("filterPop").replaceChildren(
+    el("div", { className: "meta", textContent: f.note }),
+    ...[...counts.keys()].sort(collator.compare).map(n => box(n, n, counts.get(n))),
+    box(NO_VALUE, f.none, none),
+    el("div", { className: "row" },
+      el("button", { className: "small", textContent: "모두 선택", onclick: () => setAllFilter(true) }),
+      el("button", { className: "small", textContent: "모두 해제", onclick: () => setAllFilter(false) })));
+}
+function setAllFilter(on) {
+  $("filterPop").querySelectorAll("input").forEach(cb => { cb.checked = on; });
+  applyFilterFromPop();
+}
+function applyFilterFromPop() {
+  const boxes = [...$("filterPop").querySelectorAll("input")];
+  filterSets[openFilter] = boxes.every(cb => cb.checked) ? null : new Set(boxes.filter(cb => cb.checked).map(cb => cb.dataset.value));
+  updateFilterButtons();
+  renderList();
+  renderBoard(); markEvaluator();
+}
+function updateFilterButtons() {
+  for (const [k, f] of Object.entries(FILTERS)) {
+    const set = filterSets[k];
+    $(f.btn).classList.toggle("on", !!set);
+    $(f.btn).textContent = set ? `${f.label} (${set.size}) ▾` : `${f.label} ▾`;
+  }
+}
+function resetFilters() {
+  filterSets.assignee = filterSets.evaluator = null;
+  $("filterPop").hidden = true; openFilter = null;
+  updateFilterButtons();
+}
+for (const k of Object.keys(FILTERS)) {
+  $(FILTERS[k].btn).onclick = e => {
+    e.stopPropagation();
+    if (!$("filterPop").hidden && openFilter === k) { $("filterPop").hidden = true; return; }
+    openFilter = k;
+    renderFilterPop();
+    $("filterPop").hidden = false;
+  };
+}
+document.addEventListener("pointerdown", e => {
+  if ($("filterPop").hidden || $("filterPop").contains(e.target)) return;
+  if (Object.values(FILTERS).some(f => e.target === $(f.btn))) return;
+  $("filterPop").hidden = true;
+});
+
+/* 담당 평가자 일괄 지정 / 해제 */
+function assign(clear) {
+  const who = requireEvaluator();
+  if (!who) return;
+  const names = visibleNames.filter(n => selected.has(n));   // 필터로 숨긴 지원자는 바꾸지 않는다
+  if (!names.length) return say("지원자 리스트에서 지원자를 먼저 선택하세요. (Shift+클릭: 범위, Ctrl+클릭: 추가)", true);
+  const value = clear ? "" : who;
+  const others = names.filter(n => (record(n)?.assignee || "") && record(n).assignee !== value);
+  if (others.length && !confirm(`${names.length}명 중 ${others.length}명은 이미 다른 담당자가 있습니다.\n` +
+      (clear ? "담당자 지정을 해제할까요?" : `'${who}'(으)로 바꿀까요?`))) return;
+  const now = Date.now();
+  for (const n of names) {
+    const rec = ensureRecord(n);
+    if ((rec.assignee || "") === value && (Number.isFinite(rec.assigneeAt) || clear)) continue;   // 바뀌는 것이 없으면 기록하지 않음
+    rec.assignee = value; rec.assigneeBy = who; rec.assigneeAt = now;
+  }
+  save();
+  refreshViews();
+  if (!$("filterPop").hidden) renderFilterPop();
+  say(clear ? `${names.length}명의 담당자 지정을 해제했습니다.` : `${names.length}명의 담당자를 '${who}'(으)로 지정했습니다.`);
+}
+$("btnAssign").onclick = () => assign(false);
+$("btnUnassign").onclick = () => assign(true);
+function reveal(name, flash = false) {
+  const card = cards.get(name);
+  if (!card) return;
+  const sc = $("boardScroll"), top = card.offsetTop, bottom = top + card.offsetHeight;   // 세로로만 스크롤
+  if (top < sc.scrollTop) sc.scrollTo({ top: top - 8, behavior: "smooth" });
+  else if (bottom > sc.scrollTop + sc.clientHeight) sc.scrollTo({ top: bottom - sc.clientHeight + 8, behavior: "smooth" });
+  if (flash) {
+    card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash");
+    card.addEventListener("animationend", () => card.classList.remove("flash"), { once: true });   // 다시 그릴 때 깜빡임이 반복되지 않도록
+  }
+}
+
+/* ---------- 3열: 상세 정보 ---------- */
+let listTimer = null;
+function metaTitle(name) {
+  const rec = record(name), parts = [];
+  if (rec?.assignee) parts.push(`담당자: ${rec.assignee}`);
+  if (Number.isFinite(rec?.scoreAt)) parts.push(`점수: ${rec.scoreBy || "평가자 기록 없음"} · ${when(rec.scoreAt)}`);
+  if (Number.isFinite(rec?.commentAt)) parts.push(`코멘트: ${rec.commentBy || "평가자 기록 없음"} · ${when(rec.commentAt)}`);
+  if (Number.isFinite(rec?.coverAt)) parts.push(`대표 썸네일${rec.cover?.length ? "" : "(해제)"}: ${rec.coverBy || "평가자 기록 없음"} · ${when(rec.coverAt)}`);
+  return parts.join("\n");
+}
+function renderDetail() {
+  if (!current) {
+    $("title").textContent = "상세 정보";
+    $("detailInfo").textContent = "";
+    $("files").replaceChildren();
+    currentFileKey = null; updateMediaNav();
+    clearPreview("순위표에서 지원자를 선택하세요.");
+    return;
+  }
+  $("title").textContent = current;
+  updateDetailScore();
+}
+/* 상세 정보 머리글: 순위·점수·담당만 간단히 */
+function updateDetailScore() {
+  if (!current) return;
+  const { rankOf, ranked } = ranking();
+  const s = scoreOf(current), asg = record(current)?.assignee;
+  $("detailInfo").textContent = (s === null ? "미평가" : `${rankOf.get(current)}위 / ${ranked.length}명 · ${fmt(s)}점 · ${gradeOf(s)}`) + (asg ? ` · 담당자 ${asg}` : "");
+  $("detailInfo").title = metaTitle(current);
+}
+const when = at => at ? new Date(at).toLocaleString("ko-KR", { year: "2-digit", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "시각 기록 없음";
+
+function clearPreview(message) {
+  previewSeq++;
+  if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
+  $("preview").replaceChildren(el("div", { className: "empty", textContent: message }));
+}
+/* 이전/다음 미디어: 지원자의 파일 목록 순서대로 이동 (←, → 키) */
+let currentFileKey = null;
+function updateMediaNav() {
+  const files = current ? folders.get(current) || [] : [];
+  const i = files.findIndex(f => f.key === currentFileKey);
+  $("mediaNav").hidden = !files.length;
+  $("mediaPos").textContent = files.length ? `${i + 1} / ${files.length}` : "";
+  $("mediaName").textContent = i >= 0 ? files[i].path : "";
+  $("mediaName").title = $("mediaName").textContent;
+  const file = files[i], isCover = !!file && coversOf(current).includes(file.path);
+  $("btnCover").textContent = isCover ? "★ 대표 썸네일 해제" : "☆ 대표 썸네일로 지정";
+  $("btnCover").classList.toggle("isCover", isCover);   // 지금 보는 미디어가 대표 썸네일이면 빨간색
+  $("btnCover").disabled = !file || !isVisual(file.path) || !$("evaluator").value.trim();
+  $("btnCover").title = !file || !isVisual(file.path) ? "이미지와 영상만 대표 썸네일로 지정할 수 있습니다."
+    : !$("evaluator").value.trim() ? "평가자 이름을 입력해야 지정할 수 있습니다." : "지금 보고 있는 미디어를 순위표의 첫 번째 썸네일로 지정";
+  $("btnPrevMedia").disabled = i <= 0;
+  $("btnNextMedia").disabled = i < 0 || i >= files.length - 1;
+}
+function stepMedia(delta) {
+  const files = current ? folders.get(current) || [] : [];
+  const i = files.findIndex(f => f.key === currentFileKey);
+  const next = files[i + delta];
+  if (next) {
+    showFile(next);
+    $("files").querySelector(`button[aria-current="true"]`)?.scrollIntoView({ block: "nearest" });
+  }
+}
+$("btnCover").onclick = () => {
+  const who = requireEvaluator();
+  if (!who || !current) return;
+  const file = (folders.get(current) || []).find(f => f.key === currentFileKey);
+  if (!file || !isVisual(file.path)) return;
+  const rec = ensureRecord(current), clear = coversOf(current).includes(file.path);
+  let dropped = null;
+  if (clear) rec.cover = coversOf(current).filter(p => p !== file.path);
+  else {
+    const list = mediaOf(folders.get(current) || [], current).map(f => f.path).filter(p => p !== file.path);
+    if (list.length >= 6) dropped = list.shift();
+    rec.cover = [...list, file.path];
+  }
+  rec.coverBy = who; rec.coverAt = Date.now();
+  rebuildCard(current);
+  updateMediaNav();
+  save();
+  say(clear ? `${current}: '${file.path}' 대표 썸네일 지정을 해제했습니다.`
+    : `${current}: '${file.path}'을(를) 대표 썸네일 맨 오른쪽에 추가했습니다.` + (dropped ? ` (맨 앞 '${dropped}' 제외)` : ""));
+};
+function dropCards() {
+  for (const c of cards.values()) thumbObserver.unobserve(c);
+  cards.clear();
+}
+function rebuildCard(name) {
+  const old = cards.get(name);
+  if (old) { thumbObserver.unobserve(old); cards.delete(name); }
+  refreshViews();
+}
+$("btnFullscreen").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await $("paneDetail").requestFullscreen();
+  } catch (e) { say("전체 화면으로 전환할 수 없습니다: " + e.message, true); }
+};
+document.addEventListener("fullscreenchange", () => {
+  const on = document.fullscreenElement === $("paneDetail");
+  $("btnFullscreen").classList.toggle("on", on);
+  $("btnFullscreen").textContent = on ? "⛶ 전체 화면 종료 (Esc)" : "⛶ 전체 화면으로 보기";
+  if (on) $("btnFullscreen").blur();   // ← → 키가 바로 동작하도록
+});
+$("btnPrevMedia").onclick = () => stepMedia(-1);
+$("btnNextMedia").onclick = () => stepMedia(+1);
+/* ↑ ↓: 마지막으로 클릭한 창(지원자 리스트 또는 순위표)의 순서대로 이전·다음 지원자 선택 */
+let activePane = "list";
+function setActivePane(p) {
+  activePane = p;
+  $("paneList").classList.toggle("activePane", p === "list");
+  $("paneBoard").classList.toggle("activePane", p === "board");
+}
+$("paneList").addEventListener("pointerdown", () => setActivePane("list"));
+$("paneBoard").addEventListener("pointerdown", () => setActivePane("board"));
+function scrollRowIntoView(name) {
+  const tr = [...$("list").rows].find(r => r.dataset.name === name);
+  const sc = $("listTable").parentElement;
+  if (!tr) return;
+  const head = $("listTable").tHead.offsetHeight;
+  const top = tr.offsetTop - head, bottom = tr.offsetTop + tr.offsetHeight;
+  if (top < sc.scrollTop) sc.scrollTop = top;
+  else if (bottom > sc.scrollTop + sc.clientHeight) sc.scrollTop = bottom - sc.clientHeight;
+}
+document.addEventListener("keydown", e => {
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !project) return;
+  const t = document.activeElement;
+  if (t && (t.matches("input, textarea, select, video, audio, [contenteditable]") || t.closest("dialog"))) return;
+  if (!$("filterPop").hidden) return;
+  const { ranked, unscored } = ranking();
+  const order = activePane === "list" ? visibleNames
+    : [...($("showRanked").checked ? ranked : []), ...($("showUnscored").checked ? unscored : [])].filter(passFilter);
+  if (!order.length) return;
+  e.preventDefault();
+  const i = order.indexOf(current);
+  const next = i < 0 ? order[0] : order[Math.min(order.length - 1, Math.max(0, i + (e.key === "ArrowUp" ? -1 : 1)))];
+  if (next === current) return;
+  select(next);
+  reveal(next);
+  scrollRowIntoView(next);
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const t = document.activeElement;   // 입력 중이거나 영상·창이 포커스를 가진 경우에는 동작하지 않음
+  if (t && (t.matches("input, textarea, select, video, audio, [contenteditable]") || t.closest("dialog"))) return;
+  if (!current) return;
+  e.preventDefault();
+  stepMedia(e.key === "ArrowLeft" ? -1 : +1);
+});
+
+/* 지원자별로 마지막에 본 파일을 기억 (이 브라우저에만, 평가 데이터와 별도) */
+let lastViewed = {}, lastViewedTimer = null;
+const lastViewedKey = () => "pickboard.lastViewed." + project.id;
+function loadLastViewed() {
+  try { lastViewed = JSON.parse(localStorage.getItem(lastViewedKey()) || "{}") || {}; } catch { lastViewed = {}; }
+}
+function rememberViewed(name, path) {
+  if (!project || !name) return;
+  putOwn(lastViewed, name, path);
+  clearTimeout(lastViewedTimer);
+  lastViewedTimer = setTimeout(() => { try { localStorage.setItem(lastViewedKey(), JSON.stringify(lastViewed)); } catch {} }, 300);
+}
+async function showFile(item) {
+  currentFileKey = item.key;
+  if (current && item.key === current + "/" + item.path) rememberViewed(current, item.path);
+  updateMediaNav();
+  clearPreview("불러오는 중…");
+  const seq = previewSeq;
+  for (const b of $("files").children) b.setAttribute("aria-current", b.dataset.key === item.key);
+  try {
+    const file = await item.handle.getFile();
+    const ext = EXT(item.path);
+    let node;
+    if (["txt", "md", "csv", "json", "url"].includes(ext)) {
+      const text = await file.slice(0, 200000).text();
+      node = el("pre", { textContent: text });
+      const link = ext === "url" && text.match(/^URL=(https?:\/\/\S+)/mi);
+      if (link) node = el("a", { href: link[1], textContent: link[1], target: "_blank", rel: "noopener noreferrer" });
+      if (seq !== previewSeq) return;
+    } else {
+      if (seq !== previewSeq) return;
+      // 확장자로 정한 형식만 사용한다. 지원자 파일이 스크립트로 실행되지 않도록 HTML 등은 표시하지 않는다.
+      const type = MIME[ext] || "application/octet-stream";
+      objectUrl = URL.createObjectURL(new Blob([file], { type }));
+      if (type === "application/pdf") node = el("iframe", { src: objectUrl, title: item.path });
+      else if (type.startsWith("image/")) node = el("img", { src: objectUrl, alt: item.path });
+      else if (type.startsWith("video/")) node = el("video", { src: objectUrl, controls: true });
+      else if (type.startsWith("audio/")) node = el("audio", { src: objectUrl, controls: true });
+      else node = el("div", { className: "empty" },
+        "미리보기를 지원하지 않는 형식입니다. ",
+        el("a", { href: objectUrl, download: item.path.split("/").pop(), textContent: "파일 내려받기" }));
+    }
+    $("preview").replaceChildren(node);
+  } catch (e) {
+    if (seq === previewSeq) clearPreview("파일을 열 수 없습니다: " + e.message);
+  }
+}
+
+function select(name, item, keepSelection) {
+  const changed = name !== current;
+  current = name;
+  if (!keepSelection) { selected = new Set([name]); anchor = name; }
+  for (const [n, c] of cards) c.setAttribute("aria-current", n === name);
+  updateSelectionUI();
+  if (changed) {
+    renderDetail();
+    const files = folders.get(name) || [];
+    $("files").replaceChildren(...files.map(f => {
+      const b = el("button", { textContent: f.path, onclick: () => showFile(f) });
+      b.dataset.key = f.key;
+      return b;
+    }));
+    const remembered = Object.hasOwn(lastViewed, name) ? files.find(f => f.path === lastViewed[name]) : null;
+    if (!item) item = remembered || files.find(f => EXT(f.path) === "pdf") || mediaOf(files)[0] || files[0];
+    if (!item) { currentFileKey = null; updateMediaNav(); clearPreview("파일이 없습니다."); }
+  }
+  if (item) showFile(item);
+}
+
+function refreshViews(movedName) {
+  renderBoard(); renderList(); updateDetailScore(); markEvaluator();
+  if (movedName) reveal(movedName, true);
+}
+function renderAll() {
+  const keep = current && folders.has(current) ? current : null;
+  current = null;
+  renderBoard(); renderList();
+  if (keep) select(keep); else renderDetail();
+  markEvaluator();
+}
+
+/* ---------- 컬럼 너비 조절 ---------- */
+const MIN = { c1: 150, c2: 300, c3: 260 };
+function loadWidths() {
+  try {
+    const w = JSON.parse(localStorage.getItem("pickboard.widths") || "null");
+    if (w?.c1) $("main").style.setProperty("--c1", w.c1 + "px");
+    if (w?.c2) $("main").style.setProperty("--c2", w.c2 + "px");
+  } catch {}
+}
+function saveWidths() {
+  try {
+    const s = getComputedStyle($("main"));
+    localStorage.setItem("pickboard.widths", JSON.stringify({ c1: parseFloat(s.getPropertyValue("--c1")), c2: parseFloat(s.getPropertyValue("--c2")) }));
+  } catch {}
+}
+function initSplit(split, varName) {
+  split.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    split.setPointerCapture(e.pointerId);
+    split.classList.add("active");
+    document.body.classList.add("resizing");
+    const main = $("main"), cs = getComputedStyle(main);
+    const start = parseFloat(cs.getPropertyValue(varName)), x0 = e.clientX;
+    const hidden = main.classList.contains("listHidden");
+    const other = hidden ? 0 : parseFloat(cs.getPropertyValue(varName === "--c1" ? "--c2" : "--c1"));
+    const avail = main.clientWidth - 16 - (hidden ? 10 : 20);   // 여백과 구분선 제외
+    const move = ev => {
+      const w = Math.max(varName === "--c1" ? MIN.c1 : MIN.c2, Math.min(start + ev.clientX - x0, avail - other - MIN.c3));
+      main.style.setProperty(varName, w + "px");
+    };
+    const up = () => {
+      split.classList.remove("active");
+      document.body.classList.remove("resizing");
+      split.removeEventListener("pointermove", move);
+      split.removeEventListener("pointerup", up);
+      split.removeEventListener("pointercancel", up);
+      saveWidths();
+    };
+    split.addEventListener("pointermove", move);
+    split.addEventListener("pointerup", up);
+    split.addEventListener("pointercancel", up);
+  });
+  split.ondblclick = () => { $("main").style.removeProperty(varName); saveWidths(); };
+}
+initSplit($("split1"), "--c1");
+initSplit($("split2"), "--c2");
+loadWidths();
+
+/* ---------- 내보내기 / 가져오기 ---------- */
+function download(filename, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  el("a", { href: url, download: filename }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const stamp = () => {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+};
+$("btnExport").onclick = () => download(`pickboard_${project.name}_${$("evaluator").value.trim() || "평가자없음"}_${stamp()}.json`,
+  JSON.stringify({ app: "PickBoard", version: VERSION, folderName: project.name, exportedBy: $("evaluator").value.trim(), exportedAt: new Date().toISOString(), ...project.data }, null, 2),
+  "application/json");
+
+$("btnImport").onclick = () => $("importFile").click();
+$("importFile").onchange = async () => {
+  const file = $("importFile").files[0];
+  $("importFile").value = "";
+  if (!file) return;
+  try {
+    const raw = await readPickBoardFile(file);
+    const data = normalize(raw);
+    if (!confirm(`현재 평가를 모두 지우고 가져온 파일(폴더: ${String(raw.folderName ?? "")}, 기록 ${Object.keys(data.candidates).length}건)로 바꿉니다.\n다른 평가자의 결과를 합치려면 [평가 병합하기]를 쓰세요. 계속할까요?`)) return;
+    project.data = data;
+    await save();
+    dropCards();   // 대표 썸네일이 바뀌었을 수 있으므로 카드를 다시 만든다
+    renderAll();
+    say("평가를 가져왔습니다.");
+  } catch (e) {
+    say("가져오기 실패: " + e.message, true);
+  }
+};
+
+async function readPickBoardFile(file) {
+  const raw = JSON.parse(await file.text());
+  if (raw?.app !== "PickBoard" || typeof raw.candidates !== "object" || !raw.candidates) throw new Error("PickBoard에서 내보낸 파일이 아닙니다.");
+  return raw;
+}
+
+/* 병합: 지원자별 점수·코멘트를 항목 단위로 합친다.
+   한쪽에만 있으면 가져오고, 값이 같으면 그대로, 값이 다르면 충돌 → 규칙으로 해결 */
+const fieldOf = (rec, f) => f === "score"
+  ? (Number.isFinite(rec.scoreAt) ? { value: Number.isFinite(rec.score) ? rec.score : null, by: rec.scoreBy || "", at: rec.scoreAt } : null)
+  : (Number.isFinite(rec[f + "At"]) ? { value: rec[f] ?? (f === "cover" ? [] : ""), by: rec[f + "By"] || "", at: rec[f + "At"] } : null);
+function setField(rec, f, v) {
+  if (f === "score") {
+    if (v.value === null) delete rec.score; else rec.score = v.value;
+    delete rec.pos;   // 다른 PC의 동점 순서는 의미가 없으므로 버린다
+    rec.scoreBy = v.by; rec.scoreAt = v.at;
+  } else {
+    rec[f] = v.value; rec[f + "By"] = v.by; rec[f + "At"] = v.at;
+  }
+}
+/* "a" = 현재 값 유지, "b" = 가져온 값, null = 이 규칙으로는 결정할 수 없음 */
+function applyRule(rule, a, b) {
+  if (rule.type === "latest") return b.at > a.at ? "b" : "a";
+  if (rule.type === "manual") return rule.side;
+  const ia = a.by === rule.name, ib = b.by === rule.name;
+  return ia && !ib ? "a" : ib && !ia ? "b" : null;
+}
+let lastRuleType = "latest";
+function askConflict(name, field, a, b, no) {
+  return new Promise(resolve => {
+    const d = $("mergeDlg");
+    const label = { score: "점수", comment: "코멘트", assignee: "담당자", cover: "대표 썸네일" }[field];
+    const show = v => field === "score" ? (v.value === null ? "(점수 삭제함)" : fmt(v.value) + "점")
+      : field === "comment" ? (v.value || "(빈 코멘트)")
+      : field === "cover" ? (v.value?.length ? v.value.map((p, i) => `${i + 1}. ${p}`).join("\n") : "(지정 없음)")
+      : (v.value ? v.value + " (지정: " + (v.by || "기록 없음") + ")" : "(담당자 없음)");
+    $("mgInfo").textContent = `충돌 ${no}번째 · 지원자 '${name}'의 ${label}가 서로 다릅니다.`;
+    $("mgAv").textContent = show(a); $("mgBv").textContent = show(b);
+    $("mgAb").textContent = a.by || "(기록 없음)"; $("mgBb").textContent = b.by || "(기록 없음)";
+    $("mgAt").textContent = when(a.at); $("mgBt").textContent = when(b.at);
+    $("mgLatestNote").textContent = b.at > a.at ? "→ 가져온 값이 더 최신" : b.at < a.at ? "→ 현재 값이 더 최신" : "→ 시각이 같아 현재 값 유지";
+    const names = [...new Set([a.by, b.by].filter(Boolean))];
+    const evalOk = a.by !== b.by && names.length > 0;
+    $("mgEval").replaceChildren(...names.map(n => el("option", { value: n, textContent: n })));
+    $("mgRuleEval").disabled = $("mgEval").disabled = !evalOk;
+    $("mgEvalNote").textContent = evalOk ? "" : "(양쪽 평가자가 같아 사용할 수 없음)";
+    const type = lastRuleType === "evaluator" && !evalOk ? "latest" : lastRuleType;
+    d.querySelector(`input[name=mgRule][value=${type}]`).checked = true;
+    $("mgSticky").checked = false;
+    const finish = r => { d.close(); resolve(r); };
+    $("mgApply").onclick = () => {
+      const t = d.querySelector("input[name=mgRule]:checked").value;
+      lastRuleType = t;
+      const rule = t === "latest" ? { type: t } : t === "evaluator" ? { type: t, name: $("mgEval").value } : { type: t, side: $("mgSide").value };
+      finish({ rule, sticky: $("mgSticky").checked });
+    };
+    $("mgCancel").onclick = () => finish(null);
+    d.oncancel = e => { e.preventDefault(); finish(null); };   // Esc = 병합 취소
+    d.showModal();
+  });
+}
+$("btnMerge").onclick = () => $("mergeFile").click();
+$("mergeFile").onchange = async () => {
+  const file = $("mergeFile").files[0];
+  $("mergeFile").value = "";
+  if (!file) return;
+  try {
+    const raw = await readPickBoardFile(file);
+    const incoming = normalize(raw);
+    const merged = structuredClone(project.data);   // 끝까지 진행해야 반영한다
+    const stat = { added: 0, taken: 0, kept: 0, conflicts: 0 };
+    let sticky = null;
+    for (const [name, inc] of Object.entries(incoming.candidates)) {
+      if (!Object.hasOwn(merged.candidates, name)) { putOwn(merged.candidates, name, inc); stat.added++; continue; }
+      const cur = merged.candidates[name];
+      for (const f of ["score", "comment", "assignee", "cover"]) {
+        const a = fieldOf(cur, f), b = fieldOf(inc, f);
+        if (!b) continue;
+        if (!a) { setField(cur, f, b); stat.taken++; continue; }
+        if (JSON.stringify(a.value) === JSON.stringify(b.value)) { if (b.at > a.at) setField(cur, f, b); continue; }
+        stat.conflicts++;
+        let pick = sticky ? applyRule(sticky, a, b) : null;
+        if (!pick) {
+          const ans = await askConflict(name, f, a, b, stat.conflicts);
+          if (!ans) { say("병합을 취소했습니다. 바뀐 내용은 없습니다."); return; }
+          pick = applyRule(ans.rule, a, b);
+          if (ans.sticky) sticky = ans.rule;
+        }
+        if (pick === "b") { setField(cur, f, b); stat.taken++; } else stat.kept++;
+      }
+    }
+    project.data = merged;
+    await save();
+    dropCards();   // 대표 썸네일이 바뀌었을 수 있으므로 카드를 다시 만든다
+    renderAll();
+    say(`병합 완료 (${file.name}) · 새로 추가된 지원자 평가 ${stat.added}명 · 가져온 항목 ${stat.taken}건 · 충돌 ${stat.conflicts}건 중 현재 값 유지 ${stat.kept}건`);
+  } catch (e) {
+    say("병합 실패: " + e.message, true);
+  }
+};
+
+$("btnCsv").onclick = () => {
+  const cell = v => {
+    let s = String(v ?? "");
+    if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;   // 엑셀 수식 실행 방지
+    return `"${s.replaceAll('"', '""')}"`;
+  };
+  const { ranked, unscored, rankOf } = ranking();
+  const lines = [["순위", "지원자", "점수(100)", "학점", "상태", "담당자", "코멘트", "점수 입력자", "점수 입력 시각", "코멘트 입력자", "코멘트 입력 시각", "대표 썸네일", "대표 썸네일 지정자", "대표 썸네일 지정 시각"]];
+  const iso = at => Number.isFinite(at) && at ? new Date(at).toLocaleString("sv-SE") : "";
+  for (const n of [...ranked, ...unscored]) {
+    const s = scoreOf(n), r = record(n);
+    lines.push([rankOf.get(n) ?? "", n, s ?? "", gradeOf(s) ?? "", s === null ? "미평가" : "평가", r?.assignee ?? "", r?.comment ?? "",
+      r?.scoreBy ?? "", iso(r?.scoreAt), r?.commentBy ?? "", iso(r?.commentAt), (r?.cover || []).join(" | "), r?.coverBy ?? "", iso(r?.coverAt)]);
+  }
+  download(`pickboard_순위표_${stamp()}.csv`, "﻿" + lines.map(l => l.map(cell).join(",")).join("\r\n"), "text/csv;charset=utf-8");
+};
+
+/* ---------- 메뉴 ---------- */
+$("btnPick").onclick = async () => {
+  try {
+    const handle = await showDirectoryPicker({ id: "pickboard", mode: "read" });   // 읽기 전용
+    navigator.storage?.persist?.();
+    await openFolder(handle);
+  } catch (e) {
+    if (e.name !== "AbortError") say("폴더를 열 수 없습니다: " + e.message, true);
+  }
+};
+$("btnRecent").onclick = async () => {
+  try {
+    if (await recent.handle.requestPermission({ mode: "read" }) !== "granted") return say("폴더 접근이 허용되지 않았습니다.", true);
+    await openFolder(recent.handle);
+  } catch (e) {
+    say("최근 폴더를 열 수 없습니다: " + e.message, true);
+  }
+};
+$("btnRefresh").onclick = async () => {
+  setBusy(true);
+  try { await scan(); setBusy(false); renderAll(); say(`폴더: ${project.name} — 새로고침 완료`); }
+  catch (e) { say("새로고침 실패: " + e.message, true); }
+  finally { setBusy(false); }
+};
+$("btnClear").onclick = async () => {
+  if (!confirm(`'${project.name}' 폴더의 점수와 코멘트를 이 브라우저에서 삭제합니다. 되돌릴 수 없습니다. 계속할까요?\n(자료 폴더의 파일은 삭제하지 않습니다.)`)) return;
+  await tx("readwrite", s => s.delete(project.id));
+  location.reload();
+};
+
+try { $("evaluator").value = localStorage.getItem("pickboard.evaluator") || ""; } catch {}
+/* 평가자 이름이 없으면 점수·코멘트·드래그·담당 지정을 잠근다 */
+function markEvaluator() {
+  const locked = !$("evaluator").value.trim();
+  $("evaluator").classList.toggle("need", locked);
+  document.body.classList.toggle("locked", locked);
+  document.querySelectorAll(".ccomment").forEach(c => {
+    c.readOnly = locked;
+    c.placeholder = locked ? "평가자 이름을 입력해야 코멘트를 쓸 수 있습니다." : "코멘트 입력";
+  });
+  if (typeof updateMediaNav === "function") updateMediaNav();
+  document.querySelectorAll(".scorebox input").forEach(i => { i.disabled = locked; });
+  document.querySelectorAll(".handle").forEach(h => { h.draggable = !locked; });
+  $("evaluator").title = locked ? "평가자 이름을 입력해야 점수와 코멘트를 입력할 수 있습니다." : "";
+  if (typeof updateSelectionUI === "function") updateSelectionUI();
+}
+$("evaluator").oninput = () => {
+  try { localStorage.setItem("pickboard.evaluator", $("evaluator").value.trim()); } catch {}
+  markEvaluator();
+  if ($("evaluator").value.trim() && $("msg").textContent.startsWith("먼저 상단의 [평가자]")) say("평가자: " + $("evaluator").value.trim());
+};
+markEvaluator();
+renderList();
+setActivePane("list");
+
+/* 순위표 필터: 평가 / 미평가 카드 보이기 */
+try {
+  const v = JSON.parse(localStorage.getItem("pickboard.boardFilter") || "null");
+  if (v) { $("showRanked").checked = v.r !== false; $("showUnscored").checked = v.u !== false; }
+} catch {}
+for (const id of ["showRanked", "showUnscored"]) {
+  $(id).onchange = () => {
+    try { localStorage.setItem("pickboard.boardFilter", JSON.stringify({ r: $("showRanked").checked, u: $("showUnscored").checked })); } catch {}
+    if (project) { renderBoard(); markEvaluator(); }
+  };
+}
+
+/* 지원자 리스트 숨기기/보이기: 순위표와 상세 보기를 넓게 쓰기 위함 */
+function setListVisible(show) {
+  $("main").classList.toggle("listHidden", !show);
+  if (show) {   // 리스트를 다시 보일 때 상세 보기 창이 너무 좁아지지 않도록 순위표 폭을 줄인다
+    const main = $("main"), cs = getComputedStyle(main);
+    const c1 = parseFloat(cs.getPropertyValue("--c1")), c2 = parseFloat(cs.getPropertyValue("--c2"));
+    const max = main.clientWidth - 16 - 20 - c1 - MIN.c3;
+    if (c2 > max) { main.style.setProperty("--c2", Math.max(MIN.c2, max) + "px"); saveWidths(); }
+  }
+  $("btnToggleList").classList.toggle("on", show);
+  $("btnToggleList").textContent = show ? "◀ 지원자 리스트" : "▶ 지원자 리스트";
+  $("btnToggleList").title = show ? "지원자 리스트 숨기기" : "지원자 리스트 보이기";
+  if (!show && activePane === "list") setActivePane("board");   // 숨긴 리스트로는 ↑↓ 이동하지 않음
+  try { localStorage.setItem("pickboard.listVisible", show ? "1" : "0"); } catch {}
+}
+$("btnToggleList").onclick = () => setListVisible($("main").classList.contains("listHidden"));
+try { setListVisible(localStorage.getItem("pickboard.listVisible") !== "0"); } catch { setListVisible(true); }
+
+(async () => {
+  if (!window.showDirectoryPicker) {
+    $("btnPick").disabled = true;
+    return say("이 도구는 데스크톱 Chrome 또는 Edge에서만 동작합니다.", true);
+  }
+  const all = await tx("readonly", s => s.getAll());
+  recent = all.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  if (recent) {
+    $("btnRecent").hidden = false;
+    $("btnRecent").textContent = `최근 폴더 다시 열기 (${recent.name})`;
+  }
+})().catch(e => say("저장소를 열 수 없습니다: " + e.message, true));
+</script>
 </body>
 </html>
