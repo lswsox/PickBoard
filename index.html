@@ -21,6 +21,11 @@ header h1 small{font-size:12px;color:var(--sub);font-weight:normal}
 button{font:inherit;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
 a.manualLink{font:inherit;padding:5px 10px;border:1px solid #c7d2fe;border-radius:6px;background:#eef2ff;color:#4338ca;text-decoration:none;white-space:nowrap}
 a.manualLink:hover{background:#e0e7ff}
+.btnGroup{display:inline-flex;align-items:center;gap:4px;padding:3px 4px 3px 9px;border:1px solid var(--line);border-radius:10px;background:#f6f8fb}
+.grpLabel{font-size:11.5px;font-weight:700;color:var(--sub);margin-right:2px;white-space:nowrap}
+.hsep{width:1px;align-self:stretch;background:var(--line);margin:3px 4px}
+button.excel{background:#e7f4ec;border-color:#1d6f42;color:#1d6f42;font-weight:700}
+button.excel:hover:not(:disabled){background:#d3ecdd}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button.danger{color:var(--danger)}
 button:disabled{opacity:.45;cursor:default}
@@ -221,11 +226,16 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <button id="btnRecent" hidden>최근 폴더 다시 열기</button>
   <button id="btnRefresh" disabled>새로고침</button>
   <span class="spacer"></span>
-  <button id="btnExport" disabled>평가 내보내기</button>
-  <button id="btnImport" disabled>평가 가져오기</button>
-  <button id="btnMerge" disabled>평가 병합하기</button>
-  <button id="btnCsv" disabled>순위표 CSV</button>
-  <button id="btnClear" class="danger" disabled>저장 데이터 삭제</button>
+  <span class="btnGroup" title="평가 데이터를 파일로 주고받기 (다른 평가자와 합치기, 백업)">
+    <span class="grpLabel">평가 데이터</span>
+    <button id="btnExport" disabled title="다른 평가자와 합치기(병합)·백업용 평가 데이터 파일(JSON)로 저장합니다">평가 내보내기</button>
+    <button id="btnImport" disabled title="평가 데이터 파일로 현재 평가를 모두 바꿉니다 (백업 복원)">평가 가져오기</button>
+    <button id="btnMerge" disabled title="다른 평가자의 평가 데이터 파일을 현재 평가에 합칩니다">평가 병합하기</button>
+  </span>
+  <span class="hsep"></span>
+  <button id="btnClear" class="danger" disabled title="이 브라우저에 저장된 현재 폴더의 평가(점수·코멘트·담당자·대표 썸네일)를 모두 지웁니다. 자료 폴더의 파일은 그대로입니다.">평가 초기화</button>
+  <span class="hsep"></span>
+  <button id="btnCsv" class="excel" disabled title="순위표를 엑셀에서 열 수 있는 CSV 파일로 저장합니다">📊 엑셀로 저장</button>
   <a id="btnManual" class="manualLink" href="PickBoard_manual_v1.0.html" target="_blank" rel="noopener" title="도움말을 새 창에서 엽니다">📖 도움말</a>
   <input type="file" id="importFile" accept=".json,application/json" hidden>
   <input type="file" id="mergeFile" accept=".json,application/json" hidden>
@@ -1695,7 +1705,7 @@ $("btnRefresh").onclick = async () => {
   finally { setBusy(false); }
 };
 $("btnClear").onclick = async () => {
-  if (!confirm(`'${project.name}' 폴더의 점수와 코멘트를 이 브라우저에서 삭제합니다. 되돌릴 수 없습니다. 계속할까요?\n(자료 폴더의 파일은 삭제하지 않습니다.)`)) return;
+  if (!confirm(`평가 초기화\n\n'${project.name}' 폴더에 대해 이 브라우저에 저장된 평가(점수·코멘트·담당자·대표 썸네일)를 모두 지웁니다. 되돌릴 수 없습니다.\n자료 폴더의 이미지·영상 등 파일은 지우지 않습니다.\n\n필요하면 먼저 [평가 내보내기]로 백업하세요. 계속할까요?`)) return;
   await tx("readwrite", s => s.delete(project.id));
   location.reload();
 };
