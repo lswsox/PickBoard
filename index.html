@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; media-src blob:; frame-src blob:; object-src blob:; base-uri 'none'; form-action 'none'">
 <title>PickBoard v1.0</title>
 <style>
-:root{--bg:#f4f5f7;--panel:#fff;--line:#d9dce1;--text:#1d2129;--sub:#6b7280;--accent:#2563eb;--sel:#e8f0fe;--danger:#c0262d;--c1:540px;--c2:530px;--thumb:72px;--cardw:calc(var(--thumb) * 6 + 4px * 5 + 18px)}
+:root{--bg:#f4f5f7;--panel:#fff;--line:#d9dce1;--text:#1d2129;--sub:#6b7280;--accent:#2563eb;--sel:#e8f0fe;--danger:#c0262d;--cover:#9a4c50;--c1:540px;--c2:530px;--thumb:72px;--cardw:calc(var(--thumb) * 6 + 4px * 5 + 18px)}
 *{box-sizing:border-box}
 body{margin:0;height:100vh;display:flex;flex-direction:column;font:14px/1.5 "Segoe UI","Malgun Gothic",sans-serif;background:var(--bg);color:var(--text)}
 body.resizing{cursor:col-resize;user-select:none}
@@ -161,7 +161,7 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #tagAll .tag.on{background:#ffe066;border-color:#e0b800;color:#000;font-weight:600}
 #tagAll .tag .cnt{color:var(--sub);font-size:11px;font-weight:normal}
 .tagSec{margin-top:12px;font-weight:600}
-#btnCover.isCover{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:600}
+#btnCover.isCover{background:var(--cover);border-color:var(--cover);color:#fff;font-weight:600}
 #mediaNav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:6px 8px;border-bottom:1px solid var(--line)}
 #mediaNav button{white-space:nowrap;flex:none}
 #mediaNav[hidden]{display:none}
@@ -176,7 +176,7 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #files button.readFail::before{content:"⚠ "}
 #preview .empty{white-space:pre-line}
 #preview .cannot{white-space:normal;text-align:center;line-height:1.7}
-#files button.isCover{background:var(--danger);border-color:var(--danger);color:#fff}
+#files button.isCover{background:var(--cover);border-color:var(--cover);color:#fff}
 #files button.isCover[aria-current="true"]{box-shadow:0 0 0 2px #1f2328}
 #preview{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center}
 /* 전체 화면: 파일 목록은 숨기고 미디어를 크게 */
@@ -725,11 +725,24 @@ const MIME = {
 const isVisual = p => IMAGE.has(EXT(p)) || VIDEO.has(EXT(p));
 /* 순위표 썸네일 6칸: 지정한 대표 썸네일(왼쪽부터 지정 순서) → 남은 칸은 이미지·영상 → PDF 순으로 채움 */
 const coversOf = name => (name && project && Array.isArray(record(name)?.cover)) ? record(name).cover : [];
-function mediaOf(files, name) {
+/* 파일 순서: 대표 썸네일(지정 순서) → 이미지·영상 → PDF → 그 밖의 파일 (각각 파일 이름순).
+   순위표 카드의 썸네일과 상세 보기 파일 목록·←→ 이동이 모두 이 순서를 쓴다 */
+function orderedFiles(files, name) {
   const byPath = new Map(files.map(f => [f.path, f]));
   const picked = coversOf(name).map(p => byPath.get(p)).filter(Boolean);
-  const rest = [...files.filter(f => isVisual(f.path)), ...files.filter(f => EXT(f.path) === "pdf")].filter(f => !picked.includes(f));
-  return [...picked, ...rest].slice(0, 6);
+  const rest = files.filter(f => !picked.includes(f));
+  const kind = f => isVisual(f.path) ? 0 : EXT(f.path) === "pdf" ? 1 : 2;
+  return [...picked, ...rest.filter(f => kind(f) === 0), ...rest.filter(f => kind(f) === 1), ...rest.filter(f => kind(f) === 2)];
+}
+function mediaOf(files, name) {
+  return orderedFiles(files, name).filter(f => isVisual(f.path) || EXT(f.path) === "pdf").slice(0, 6);
+}
+const detailFiles = () => current ? orderedFiles(folders.get(current) || [], current) : [];
+function fileButton(f) {
+  const b = el("button", { textContent: f.path, onclick: () => showFile(f) });
+  b.dataset.key = f.key;
+  if (readFailed.has(f.key)) { b.classList.add("readFail"); b.title = "읽기 실패 — " + READ_FAIL_HELP; }
+  return b;
 }
 let thumbCache = new Map(), thumbQueue = [], thumbActive = 0, thumbGen = 0;
 const cards = new Map();
@@ -1389,7 +1402,13 @@ function markViewing(card, name) {
 }
 function updateMediaNav() {
   for (const [n, c] of cards) markViewing(c, n);
-  const files = current ? folders.get(current) || [] : [];
+  const files = detailFiles();
+  const list = $("files");   // 대표 썸네일이 바뀌어 순서가 달라졌으면 목록을 새 순서로 다시 그린다
+  if (files.length !== list.children.length || files.some((f, k) => list.children[k].dataset.key !== f.key)) {
+    list.replaceChildren(...files.map(fileButton));
+    for (const b of list.children) b.setAttribute("aria-current", b.dataset.key === currentFileKey);
+    list.querySelector(`button[aria-current="true"]`)?.scrollIntoView({ block: "nearest" });
+  }
   const covers = coversOf(current);   // 파일 목록에서 대표 썸네일은 빨간색
   for (const btn of $("files").children) btn.classList.toggle("isCover", covers.includes(btn.textContent));
   const i = files.findIndex(f => f.key === currentFileKey);
@@ -1407,7 +1426,7 @@ function updateMediaNav() {
   $("btnNextMedia").disabled = i < 0 || i >= files.length - 1;
 }
 function stepMedia(delta) {
-  const files = current ? folders.get(current) || [] : [];
+  const files = detailFiles();
   const i = files.findIndex(f => f.key === currentFileKey);
   const next = files[i + delta];
   if (next) {
@@ -1574,13 +1593,8 @@ function select(name, item, keepSelection) {
   updateSelectionUI();
   if (changed) {
     renderDetail();
-    const files = folders.get(name) || [];
-    $("files").replaceChildren(...files.map(f => {
-      const b = el("button", { textContent: f.path, onclick: () => showFile(f) });
-      b.dataset.key = f.key;
-      if (readFailed.has(f.key)) { b.classList.add("readFail"); b.title = "읽기 실패 — " + READ_FAIL_HELP; }
-      return b;
-    }));
+    const files = detailFiles();
+    $("files").replaceChildren(...files.map(fileButton));
     const remembered = Object.hasOwn(lastViewed, name) ? files.find(f => f.path === lastViewed[name]) : null;
     if (!item) item = remembered || files.find(f => EXT(f.path) === "pdf") || mediaOf(files)[0] || files[0];
     if (!item) { currentFileKey = null; updateMediaNav(); clearPreview(isMissing(name) ? "미디어 누락 — 이 PC의 자료 폴더에 이 포트폴리오 폴더가 없습니다. 평가 기록만 있습니다." : "파일이 없습니다."); }
