@@ -108,6 +108,7 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .handle{cursor:grab;color:var(--sub);font-size:18px;line-height:1;padding:2px 4px;user-select:none}
 .handle:active{cursor:grabbing}
 .crank{font-size:18px;font-weight:bold;min-width:32px}
+.crank.on,.card[aria-current="true"] .crank.on{background:#111;color:#fff176;font-weight:900;border-radius:6px;text-align:center;padding:0 6px;line-height:28px;font-variant-numeric:tabular-nums;box-shadow:0 1px 2px rgba(0,0,0,.25)}
 .cardLabel{display:inline-block;margin-left:6px;padding:0 7px;border:1px solid #c7d2fe;border-radius:10px;background:#eef2ff;color:#4338ca;font-size:12px;font-weight:600;vertical-align:1px}
 .boardFilters{display:flex;gap:12px;align-items:center;font-weight:600;white-space:nowrap}
 .boardFilters label{display:flex;align-items:center;gap:4px;cursor:pointer;user-select:none}
@@ -885,6 +886,7 @@ function updateCard(card, name, rank) {
   grade.className = "cgrade" + (g ? " " + gradeClass(g) : "");
   grade.title = g ? `등급 ${g} (${GRADE_RANGE[g]}점)` : "";
   r.textContent = rank ?? "–";
+  r.classList.toggle("on", rank != null);   // 순위가 있으면 진한 배지로 잘 보이게
   const s = scoreOf(name);
   if (document.activeElement !== input) input.value = s === null ? "" : fmt(s);
   if (document.activeElement !== comment) comment.value = record(name)?.comment || "";
