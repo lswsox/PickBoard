@@ -102,8 +102,7 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .card[aria-current="true"]{background:#a4b2cd;border-color:#5a6b9b;box-shadow:0 0 0 3px #5a6b9b}
 .card[aria-current="true"] .cname,.card[aria-current="true"] .crank{color:#0b1f4d}
 .card.dragging{opacity:.4}
-.card.flash{animation:flash .9s}
-@keyframes flash{from{background:#fff3c4}to{background:#fff}}
+.card.moving{position:relative;z-index:2;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .ctop{display:flex;align-items:center;gap:8px;min-width:0}
 .handle{cursor:grab;color:var(--sub);font-size:18px;line-height:1;padding:2px 4px;user-select:none}
 .handle:active{cursor:grabbing}
@@ -902,6 +901,7 @@ function scoreBox(name, keepInput) {
     if (["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(e.key)) e.preventDefault();   // 숫자 칸의 위·아래 키로 점수가 몰래 바뀌지 않게
   };
   input.addEventListener("wheel", e => { if (document.activeElement === input) e.preventDefault(); }, { passive: false });   // 마우스 휠로도 바뀌지 않게
+  input.addEventListener("focus", () => { if (current !== name) select(name); });   // 점수 칸을 누르면 그 카드도 선택
   input.disabled = !$("evaluator").value.trim();
   keepInput(input);
   return [
@@ -1334,15 +1334,31 @@ $("btnDelMissing").onclick = async () => {
   renderAll();
   say(`폴더 없는 포트폴리오 ${names.length}개의 기록을 삭제했습니다.` + (skip ? ` (폴더가 있는 ${skip}개는 그대로 둠)` : ""));
 };
-function reveal(name, flash = false) {
+function reveal(name) {
   const card = cards.get(name);
   if (!card) return;
   const sc = $("boardScroll"), top = card.offsetTop, bottom = top + card.offsetHeight;   // 세로로만 스크롤
   if (top < sc.scrollTop) sc.scrollTo({ top: top - 8, behavior: "smooth" });
   else if (bottom > sc.scrollTop + sc.clientHeight) sc.scrollTo({ top: bottom - sc.clientHeight + 8, behavior: "smooth" });
-  if (flash) {
-    card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash");
-    card.addEventListener("animationend", () => card.classList.remove("flash"), { once: true });   // 다시 그릴 때 깜빡임이 반복되지 않도록
+}
+/* 순위가 바뀌면 카드가 새 자리로 옮겨 가는 모습을 짧게 보여 준다 (이전 위치 → 새 위치) */
+function cardPositions() {
+  const pos = new Map();
+  for (const [n, c] of cards) if (c.isConnected) pos.set(n, c.offsetTop);
+  return pos;
+}
+function animateMoves(before, movedName) {
+  if (!before || !Element.prototype.animate) return;
+  const sc = $("boardScroll"), h = sc.clientHeight, lo = sc.scrollTop - h, hi = sc.scrollTop + 2 * h;
+  for (const [n, c] of cards) {
+    if (!c.isConnected || !before.has(n)) continue;
+    const from = before.get(n), to = c.offsetTop;
+    let d = from - to;
+    if (!d || (Math.max(from, to) < lo || Math.min(from, to) > hi)) continue;   // 화면 근처에서 움직이는 카드만
+    d = Math.max(-h, Math.min(h, d));   // 아주 멀리서 오는 카드는 화면 가장자리에서 출발
+    if (n === movedName) c.classList.add("moving");
+    const a = c.animate([{ transform: `translateY(${d}px)` }, { transform: "translateY(0)" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
+    if (n === movedName) a.onfinish = a.oncancel = () => c.classList.remove("moving");
   }
 }
 
@@ -1712,8 +1728,9 @@ function select(name, item, keepSelection) {
 }
 
 function refreshViews(movedName) {
+  const before = movedName ? cardPositions() : null;
   renderBoard(); renderList(); updateDetailScore(); markEvaluator();
-  if (movedName) reveal(movedName, true);
+  if (movedName) { animateMoves(before, movedName); reveal(movedName); }
 }
 function renderAll() {
   const keep = current && allNames().includes(current) ? current : null;
