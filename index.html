@@ -178,7 +178,9 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #preview .cannot{white-space:normal;text-align:center;line-height:1.7}
 #files button.isCover{background:var(--cover);border-color:var(--cover);color:#fff}
 #files button.isCover[aria-current="true"]{box-shadow:0 0 0 2px #1f2328}
-#preview{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center}
+#preview{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;position:relative}
+#preview iframe.pending{position:absolute;inset:0;opacity:0;pointer-events:none}
+#preview .loadingTag{position:absolute;right:8px;top:8px;padding:2px 8px;border-radius:10px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;pointer-events:none}
 /* 전체 화면: 파일 목록은 숨기고 미디어를 크게 */
 #paneDetail:fullscreen{border:0;border-radius:0;background:#111}
 #paneDetail:fullscreen .head,#paneDetail:fullscreen #mediaNav{background:#1f2328;color:#e6e6e6;border-color:#333}
@@ -1565,15 +1567,18 @@ async function showFile(item) {
   currentFileKey = item.key;
   if (current && item.key === current + "/" + item.path) rememberViewed(current, item.path);
   updateMediaNav();
-  clearPreview("불러오는 중…");
-  const seq = previewSeq;
+  /* 화면이 번쩍이지 않도록, 새 미디어가 준비될 때까지 지금 보이는 미디어를 그대로 두었다가 한 번에 바꾼다 */
+  const seq = ++previewSeq;
+  const loadingTimer = setTimeout(() => {   // 오래 걸릴 때만 '불러오는 중' 표시
+    if (seq === previewSeq && !$("preview").querySelector(".loadingTag")) $("preview").append(el("div", { className: "loadingTag", textContent: "불러오는 중…" }));
+  }, 400);
   for (const b of $("files").children) b.setAttribute("aria-current", b.dataset.key === item.key);
   try {
     let file;
     try { file = await readFile(item); }
     catch (e) { if (seq === previewSeq) clearPreview(`파일을 읽지 못했습니다: ${item.path}\n${READ_FAIL_HELP}`); return; }
     const ext = EXT(item.path);
-    let node;
+    let node, url = null;
     if (["txt", "md", "csv", "json", "url"].includes(ext)) {
       const text = await file.slice(0, 200000).text();
       node = el("pre", { textContent: text });
@@ -1584,23 +1589,47 @@ async function showFile(item) {
       if (seq !== previewSeq) return;
       // 확장자로 정한 형식만 사용한다. 포트폴리오 파일이 스크립트로 실행되지 않도록 HTML 등은 표시하지 않는다.
       const type = MIME[ext] || "application/octet-stream";
-      objectUrl = URL.createObjectURL(new Blob([file], { type }));
-      if (type === "application/pdf") node = el("iframe", { src: objectUrl, title: item.path });
-      const dl = () => el("a", { href: objectUrl, download: item.path.split("/").pop(), textContent: "파일 내려받기" });
+      url = URL.createObjectURL(new Blob([file], { type }));
+      const dl = () => el("a", { href: url, download: item.path.split("/").pop(), textContent: "파일 내려받기" });
       const cannot = text => el("div", { className: "empty cannot" }, el("b", { textContent: text }), el("br"), "파일을 내려받아 해당 프로그램으로 여세요. ", dl());
-      if (type === "application/pdf") node = el("iframe", { src: objectUrl, title: item.path });
-      else if (type.startsWith("image/")) node = el("img", { src: objectUrl, alt: item.path });
-      else if (type.startsWith("video/")) node = el("video", { src: objectUrl, controls: true });
-      else if (type.startsWith("audio/")) node = el("audio", { src: objectUrl, controls: true });
+      if (type === "application/pdf") node = el("iframe", { src: url, title: item.path });
+      else if (type.startsWith("image/")) node = el("img", { src: url, alt: item.path });
+      else if (type.startsWith("video/")) node = el("video", { src: url, controls: true });
+      else if (type.startsWith("audio/")) node = el("audio", { src: url, controls: true });
       else node = cannot(`이 형식(.${ext})은 브라우저에서 미리 볼 수 없습니다.`);
       if (/^(img|video|audio)$/.test(node.tagName.toLowerCase())) node.addEventListener("error", () => {   // 형식은 맞지만 브라우저가 열지 못하는 경우 (HEVC 영상, 손상된 이미지 등)
+        node.dataset.failed = "1";
         if (seq === previewSeq) $("preview").replaceChildren(cannot(node.tagName === "IMG" ? "이 이미지는 브라우저에서 표시할 수 없습니다 (손상되었거나 지원하지 않는 형식)." : "이 영상·음성은 브라우저에서 재생할 수 없는 형식(코덱)입니다."));
       }, { once: true });
     }
-    $("preview").replaceChildren(node);
+    await swapPreview(node, seq, url);
   } catch (e) {
     if (seq === previewSeq) clearPreview("파일을 열 수 없습니다: " + e.message);
+  } finally { clearTimeout(loadingTimer); }
+}
+/* 새 미리보기가 준비되면(이미지 해독, 영상 첫 프레임, PDF 로드) 이전 것과 한 번에 바꾼다 */
+async function swapPreview(node, seq, url) {
+  const box = $("preview"), tag = node.tagName;
+  let ready = null;
+  if (tag === "IMG") ready = node.decode().catch(() => {});
+  else if (tag === "VIDEO" || tag === "AUDIO") ready = new Promise(r => {
+    node.addEventListener("loadeddata", r, { once: true }); node.addEventListener("error", r, { once: true }); setTimeout(r, 1500);
+  });
+  else if (tag === "IFRAME") {   // PDF는 화면에 붙어 있어야 불러오므로 투명하게 겹쳐 두고 불러온다
+    ready = new Promise(r => { node.addEventListener("load", r, { once: true }); setTimeout(r, 3000); });
+    node.classList.add("pending");
+    box.append(node);
   }
+  if (ready) await ready;
+  if (seq !== previewSeq || node.dataset.failed) {   // 그사이 다른 파일로 넘어갔거나 열지 못한 경우
+    if (seq !== previewSeq) { node.remove(); if (url) URL.revokeObjectURL(url); }
+    else { if (objectUrl && objectUrl !== url) URL.revokeObjectURL(objectUrl); objectUrl = url; }
+    return;
+  }
+  node.classList.remove("pending");
+  box.replaceChildren(node);
+  if (objectUrl && objectUrl !== url) URL.revokeObjectURL(objectUrl);
+  objectUrl = url;
 }
 
 function select(name, item, keepSelection) {
