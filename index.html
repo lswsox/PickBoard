@@ -153,6 +153,11 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #btnTags{padding:1px 8px;font-size:12px}
 #btnTags[hidden]{display:none}
 #tagDlg{width:min(480px,94vw)}
+#oldDlg{width:min(560px,94vw)}
+#oldDlg p{margin:8px 0}
+#oldList{margin:4px 0 8px;padding-left:20px;max-height:160px;overflow:auto}
+#oldList .sub{color:var(--sub);font-size:12px}
+.oldNote{line-height:1.7}
 #tagCur,#tagAll{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 4px;min-height:24px}
 #tagCur .tag{cursor:default}
 #tagCur .tag button{border:none;background:none;padding:0 0 0 2px;color:inherit;font-size:13px;line-height:1;cursor:pointer}
@@ -360,6 +365,15 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <div id="asgChipsWrap"><div class="mgNote">기존 이름에서 고르기</div><div id="asgChips"></div></div>
   <div class="mgNote" style="margin-top:8px">지정한 사람은 '<b id="asgWho"></b>'(상단 평가자 칸)으로 기록됩니다. 점수·코멘트의 입력자는 바뀌지 않습니다.</div>
   <div class="dlgBtns"><button id="asgCancel">취소</button><button id="asgOk" class="primary">지정</button></div>
+</dialog>
+
+<dialog id="oldDlg">
+  <h3>새 자료 폴더를 엽니다</h3>
+  <p><b id="oldNew"></b> 폴더는 이 브라우저에서 처음 여는 자료 폴더입니다.<br>이 브라우저에는 이전에 평가하던 다른 자료 폴더의 기록이 남아 있습니다.</p>
+  <ul id="oldList"></ul>
+  <p><b>이전 평가를 지우고 새로 시작할까요?</b></p>
+  <div class="mgNote oldNote">· <b>백업하고 지우기</b> — 지우기 전에 이전 평가를 백업 파일(.json)로 내려받습니다. 나중에 그 폴더를 다시 지정한 뒤 [평가 가져오기]로 되살릴 수 있습니다.<br>· <b>남겨 두기</b> — 이전 폴더를 다시 지정하면 이어서 평가할 수 있습니다. 새 폴더의 평가와 섞이지 않습니다.</div>
+  <div class="dlgBtns"><button id="oldCancel">취소</button><button id="oldKeep">남겨 두기</button><button id="oldDel" class="primary">백업하고 지우기</button></div>
 </dialog>
 
 <dialog id="tagDlg">
@@ -675,6 +689,45 @@ function lockProject(id) {
     }).catch(() => resolve(true));
   });
 }
+/* 처음 여는 자료 폴더를 지정할 때: 다른 폴더의 평가가 남아 있으면 [백업하고 지우기 / 남겨 두기 / 취소]를 묻는다 */
+let oldNote = "";
+async function askOldProjects(newName, all) {
+  let busy = new Set();   // 다른 탭에서 열려 있는 폴더는 지우지 않는다
+  try { busy = new Set((await navigator.locks.query()).held.map(l => l.name).filter(n => n !== "pickboard:" + heldLock?.id)); } catch {}
+  const olds = [];
+  for (const p of all) {
+    const recs = Object.values(normalize(p.data).candidates).filter(hasData);
+    if (!recs.length || busy.has("pickboard:" + p.id)) continue;
+    const last = Math.max(0, ...recs.flatMap(r => ["score", "comment", "tags", "assignee", "cover"].map(f => r[f + "At"]).filter(Number.isFinite)));
+    olds.push({ p, count: recs.length, scored: recs.filter(r => Number.isFinite(r.score)).length, last });
+  }
+  if (!olds.length) return "none";
+  $("oldNew").textContent = `'${newName}'`;
+  $("oldList").replaceChildren(...olds.map(o => el("li", {}, el("b", { textContent: o.p.name }),
+    el("span", { className: "sub", textContent: ` — 평가 기록 ${o.count}개(점수 ${o.scored}개)` + (o.last ? ` · 마지막 수정 ${when(o.last)}` : "") }))));
+  const d = $("oldDlg");
+  const choice = await new Promise(resolve => {
+    $("oldDel").onclick = () => resolve("delete");
+    $("oldKeep").onclick = () => resolve("keep");
+    $("oldCancel").onclick = () => resolve("cancel");
+    d.oncancel = e => { e.preventDefault(); resolve("cancel"); };
+    d.showModal();
+    $("oldDel").focus();
+  });
+  d.close();
+  if (choice !== "delete") return choice;
+  for (const o of olds) {   // 지우기 전에 폴더마다 백업 파일을 내려받는다
+    const data = normalize(o.p.data);
+    download(`pickboard_백업_${o.p.name}_${stamp()}.json`,
+      JSON.stringify({ app: "PickBoard", version: VERSION, folderName: o.p.name, exportedBy: $("evaluator").value.trim(),
+        exportedAt: new Date().toISOString(), partial: false, backup: true, format: data.format, candidates: data.candidates }, null, 2),
+      "application/json");
+    await tx("readwrite", s => s.delete(o.p.id));
+    try { localStorage.removeItem("pickboard.lastViewed." + o.p.id); } catch {}
+  }
+  oldNote = ` · 이전 폴더의 평가를 백업 파일로 내려받고 지웠습니다: ${olds.map(o => o.p.name).join(", ")}`;
+  return "delete";
+}
 async function openFolder(handle) {
   const all = await tx("readonly", s => s.getAll());
   let found = null;
@@ -682,6 +735,11 @@ async function openFolder(handle) {
     if (await p.handle.isSameEntry(handle)) { found = p; break; }
   }
   const id = found ? found.id : crypto.randomUUID();
+  oldNote = "";
+  if (!found) {   // 처음 여는 폴더: 다른 폴더의 평가가 남아 있으면 지울지 묻는다
+    const ans = await askOldProjects(handle.name, all);
+    if (ans === "cancel") { say("자료 폴더 지정을 취소했습니다."); return; }
+  }
   if (!await lockProject(id)) {
     const msg = `'${handle.name}' 폴더는 다른 브라우저 탭(또는 창)에서 이미 열려 있습니다.\n두 곳에서 동시에 평가하면 서로 저장 내용을 덮어쓰므로 한 탭에서만 쓸 수 있습니다.\n그 탭에서 계속하거나, 그 탭을 닫은 뒤 다시 여세요.`;
     say(msg.replaceAll("\n", " "), true);
@@ -701,7 +759,7 @@ async function openFolder(handle) {
   await save();
   for (const id of ["btnRefresh", "btnExport", "btnImport", "btnMerge", "btnCsv", "btnClear", "btnFilter", "btnFilterAsg", "btnFilterTag"]) $(id).disabled = false;
   $("btnRecent").hidden = true;
-  say(folders.size ? `폴더: ${handle.name}` + scanFailNote() : `폴더: ${handle.name} — 하위 폴더가 없습니다. 포트폴리오 폴더들이 들어 있는 루트 폴더를 선택하세요.`, !folders.size || scanFailed.length > 0);
+  say(folders.size ? `폴더: ${handle.name}` + scanFailNote() + oldNote : `폴더: ${handle.name} — 하위 폴더가 없습니다. 포트폴리오 폴더들이 들어 있는 루트 폴더를 선택하세요.`, !folders.size || scanFailed.length > 0);
   renderAll();
 }
 
