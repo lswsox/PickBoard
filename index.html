@@ -122,8 +122,8 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .g-F{color:#b91c1c}.cgrade.g-F{background:#fbdcdc}
 .cname{flex:1;min-width:0;font-size:16px;font-weight:700;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 .scorebox{display:flex;align-items:center;gap:4px;flex:none}
-.scorebox button{padding:2px 8px;font-weight:bold}
-.scorebox input{width:64px;text-align:right;font:inherit;border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+.scorebox button{padding:2px 8px;font-weight:normal}
+.scorebox input{width:64px;text-align:right;font:inherit;font-weight:bold;border:1px solid var(--line);border-radius:6px;padding:3px 6px}
 .thumbs{display:grid;grid-template-columns:repeat(6,var(--thumb));grid-auto-rows:var(--thumb);gap:4px;margin:8px 0 6px}
 .thumb{width:var(--thumb);height:var(--thumb);border:1px solid var(--line);border-radius:4px;background:#eef0f3;padding:0;position:relative;overflow:hidden;color:var(--sub);font-size:11px;font-weight:bold}
 .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
@@ -339,9 +339,9 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
     <div class="head"><div class="titleRow"><strong id="title">상세 정보</strong><span id="tagList"></span><button id="btnTags" hidden title="태그 관리 — 기존 태그에서 고르거나 새 태그를 입력">🏷 태그 입력</button></div><span id="detailInfo"></span></div>
     <div id="files"></div>
     <div id="mediaNav" hidden>
-      <button id="btnPrevMedia" title="이전 미디어 (←)">◀ 이전</button>
+      <button id="btnPrevMedia" title="이전 미디어 (←)&#10;첫 미디어로 가기: Shift + ←">◀ 이전</button>
       <span id="mediaPos"></span>
-      <button id="btnNextMedia" title="다음 미디어 (→)">다음 ▶</button>
+      <button id="btnNextMedia" title="다음 미디어 (→)&#10;마지막 미디어로 가기: Shift + →">다음 ▶</button>
       <button id="btnFullscreen" title="상세 보기를 전체 화면으로 (Esc: 종료)">⛶ 전체 화면으로 보기</button>
       <span id="mediaName"></span>
       <button id="btnCover" title="지금 보고 있는 이미지·영상을 순위표의 첫 번째 썸네일로 지정">☆ 대표 썸네일로 지정</button>
@@ -833,7 +833,11 @@ function scoreBox(name, keepInput) {
     const v = input.value.trim() === "" ? null : input.valueAsNumber;
     if (v !== scoreOf(name)) setScore(name, Number.isNaN(v) ? null : v);
   };
-  input.onkeydown = e => { if (e.key === "Enter") input.blur(); };
+  input.onkeydown = e => {
+    if (e.key === "Enter") input.blur();
+    if (["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(e.key)) e.preventDefault();   // 숫자 칸의 위·아래 키로 점수가 몰래 바뀌지 않게
+  };
+  input.addEventListener("wheel", e => { if (document.activeElement === input) e.preventDefault(); }, { passive: false });   // 마우스 휠로도 바뀌지 않게
   input.disabled = !$("evaluator").value.trim();
   keepInput(input);
   return [
@@ -1429,6 +1433,14 @@ function updateMediaNav() {
   $("btnPrevMedia").disabled = i <= 0;
   $("btnNextMedia").disabled = i < 0 || i >= files.length - 1;
 }
+function jumpMedia(where) {
+  const files = detailFiles();
+  const next = where === "first" ? files[0] : files[files.length - 1];
+  if (next && next.key !== currentFileKey) {
+    showFile(next);
+    $("files").querySelector(`button[aria-current="true"]`)?.scrollIntoView({ block: "nearest" });
+  }
+}
 function stepMedia(delta) {
   const files = detailFiles();
   const i = files.findIndex(f => f.key === currentFileKey);
@@ -1528,12 +1540,13 @@ document.addEventListener("keydown", e => {   // Ctrl+Z: 되돌리기 (글 입�
 });
 document.addEventListener("keydown", e => {
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
   const t = document.activeElement;   // 입력 중이거나 영상·창이 포커스를 가진 경우에는 동작하지 않음
   if (t && (t.matches("input, textarea, select, video, audio, [contenteditable]") || t.closest("dialog"))) return;
   if (!current) return;
   e.preventDefault();
-  stepMedia(e.key === "ArrowLeft" ? -1 : +1);
+  if (e.shiftKey) jumpMedia(e.key === "ArrowLeft" ? "first" : "last");   // Shift+← 첫 미디어, Shift+→ 마지막 미디어
+  else stepMedia(e.key === "ArrowLeft" ? -1 : +1);
 });
 
 /* 포트폴리오별로 마지막에 본 파일을 기억 (이 브라우저에만, 평가 데이터와 별도) */
