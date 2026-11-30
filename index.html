@@ -734,7 +734,11 @@ function orderedFiles(files, name) {
   const kind = f => isVisual(f.path) ? 0 : EXT(f.path) === "pdf" ? 1 : 2;
   return [...picked, ...rest.filter(f => kind(f) === 0), ...rest.filter(f => kind(f) === 1), ...rest.filter(f => kind(f) === 2)];
 }
+/* 카드 썸네일: 대표 썸네일을 하나라도 지정했으면 대표 썸네일만(최대 6개), 없으면 처음 6개의 미디어 */
 function mediaOf(files, name) {
+  const byPath = new Map(files.map(f => [f.path, f]));
+  const picked = coversOf(name).map(p => byPath.get(p)).filter(Boolean);
+  if (picked.length) return picked.slice(0, 6);
   return orderedFiles(files, name).filter(f => isVisual(f.path) || EXT(f.path) === "pdf").slice(0, 6);
 }
 const detailFiles = () => current ? orderedFiles(folders.get(current) || [], current) : [];
@@ -1421,7 +1425,7 @@ function updateMediaNav() {
   $("btnCover").classList.toggle("isCover", isCover);   // 지금 보는 미디어가 대표 썸네일이면 빨간색
   $("btnCover").disabled = !file || !isVisual(file.path) || !$("evaluator").value.trim();
   $("btnCover").title = !file || !isVisual(file.path) ? "이미지와 영상만 대표 썸네일로 지정할 수 있습니다."
-    : !$("evaluator").value.trim() ? "평가자 이름을 입력해야 지정할 수 있습니다." : "지금 보고 있는 미디어를 순위표의 첫 번째 썸네일로 지정";
+    : !$("evaluator").value.trim() ? "평가자 이름을 입력해야 지정할 수 있습니다." : "지금 보고 있는 미디어를 대표 썸네일에 추가 (최대 6개, 넘으면 가장 먼저 지정한 것이 빠짐). 대표 썸네일이 있으면 카드에는 대표 썸네일만 보입니다.";
   $("btnPrevMedia").disabled = i <= 0;
   $("btnNextMedia").disabled = i < 0 || i >= files.length - 1;
 }
@@ -1444,7 +1448,8 @@ $("btnCover").onclick = () => {
   let dropped = null;
   if (clear) rec.cover = coversOf(current).filter(p => p !== file.path);
   else {
-    const list = mediaOf(folders.get(current) || [], current).map(f => f.path).filter(p => p !== file.path);
+    const have = new Set((folders.get(current) || []).map(f => f.path));   // 이미 지정한 대표 썸네일 뒤에 하나씩 추가 (최대 6개)
+    const list = coversOf(current).filter(p => have.has(p) && p !== file.path);
     if (list.length >= 6) dropped = list.shift();
     rec.cover = [...list, file.path];
   }
