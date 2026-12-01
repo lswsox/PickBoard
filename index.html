@@ -140,7 +140,22 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .scorebox{display:flex;align-items:center;gap:4px;flex:none}
 .scorebox button{padding:2px 8px;font-weight:normal}
 .scorebox input{width:64px;text-align:right;font:inherit;font-weight:bold;border:1px solid var(--line);border-radius:6px;padding:3px 6px}
-.thumbs{display:grid;grid-template-columns:repeat(6,var(--thumb));grid-auto-rows:var(--thumb);gap:4px;margin:8px 0 6px}
+/* 가감점: 점수 + 가감점 = 합계로 순위·등급 */
+.bonusBox{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:12px;color:var(--sub)}
+.scorebox input.bonusInput{width:52px;font-weight:normal;color:#7c2d12;background:#fff7ed;border-color:#fdba74}
+.scorebox input.bonusInput:disabled{opacity:.45;background:#f3f4f6;border-color:var(--line)}
+.bonusTotal{font-size:17px;font-weight:800;color:#1f2328;font-variant-numeric:tabular-nums;flex:none}
+.bonusTotal:empty{display:none}
+.cmid{display:flex;gap:4px;margin:8px 0 6px}
+.thumbs{display:grid;grid-template-columns:repeat(5,var(--thumb));grid-auto-rows:var(--thumb);gap:4px}
+.cmid .nomedia{flex:1;margin:0}
+/* 첫 칸: 순위(크게) · 등급 · 합계 */
+.rankTile{flex:none;width:var(--thumb);height:var(--thumb);box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid var(--line);background:#fff;border-radius:6px}
+.rankTile .crank{font-size:13px;font-weight:600;color:var(--sub);min-width:0;line-height:1.2}
+.rankTile .crank.on,.card[aria-current="true"] .rankTile .crank.on{color:#fff176;font-weight:bold;font-size:22px;line-height:32px;min-width:40px;padding:0 6px}
+.rankTile .tg{display:flex;align-items:center;gap:4px}
+.rankTile .cgrade{font-size:14px;min-width:0;padding:0 4px}
+.rankTile .bonusTotal{font-size:15px}
 .thumb{width:var(--thumb);height:var(--thumb);border:1px solid var(--line);border-radius:4px;background:#eef0f3;padding:0;position:relative;overflow:hidden;color:var(--sub);font-size:11px;font-weight:bold}
 .thumb .label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:3px;text-align:center;pointer-events:none}
 .thumb .label b{font-size:12px;letter-spacing:.3px}
@@ -242,7 +257,7 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
    CSS grayscale()은 감마가 적용된 sRGB 값에 휘도 계수를 곱해 채도 높은 색이 실제보다 어둡게 나오므로,
    선형 RGB에서 휘도(Y = 0.2126R + 0.7152G + 0.0722B)를 구하는 SVG 필터를 쓴다. 결과 명도가 CIE L*와 거의 일치 */
 #preview.gray img,#preview.gray video,#preview.gray iframe{filter:url(#lumaGray)}
-/* 대표 썸네일 모아보기: 카드에 보이는 썸네일(최대 6개)을 상세 보기 칸에 타일로. 타일 사이 여백은 최소 */
+/* 대표 썸네일 모아보기: 카드에 보이는 썸네일(최대 5개)을 상세 보기 칸에 타일로. 타일 사이 여백은 최소 */
 .gallery{position:relative;display:grid;gap:2px;width:100%;height:100%;align-self:stretch}
 .gTile{position:relative;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:#eef0f3;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center}
 .gTile:hover{outline:2px solid var(--accent);outline-offset:-2px;z-index:1}
@@ -386,7 +401,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
       <span class="tools">
         <input id="nameSearch" type="search" placeholder="🔍 이름 검색" disabled title="이름에 이 글자가 들어간 평가 대상만 표시 (Esc: 지우기)">
         <button id="btnFilterAsg" class="small" disabled title="선택한 담당자가 지정된 평가 대상만 표시">담당자 필터 ▾</button>
-        <button id="btnFilter" class="small" disabled title="선택한 평가자가 점수·코멘트·태그·대표 썸네일을 입력한 평가 대상만 표시">평가자 필터 ▾</button>
+        <button id="btnFilter" class="small" disabled title="선택한 평가자가 점수·가감점·코멘트·태그·대표 썸네일을 입력한 평가 대상만 표시">평가자 필터 ▾</button>
         <button id="btnFilterTag" class="small" disabled title="선택한 태그가 붙은 평가 대상만 표시">태그 필터 ▾</button>
         <span id="missingTools" class="missingTools" hidden><span class="toolSep"></span>
           <label title="이 PC의 자료 폴더에 없는 평가 대상(빨간 줄)만 표시"><input type="checkbox" id="missingOnly"> 폴더 없음만</label>
@@ -432,7 +447,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
       <button id="btnGray" title="미리보기를 흑백으로 봅니다 (명도 대비 확인용, 사람 눈의 밝기 감도를 반영한 휘도 기준). 다시 누르면 컬러로">◐ 흑백</button>
       <button id="btnPixel" title="픽셀 아트 등 도트 작업물을 도트 단위로 살펴볼 때 씁니다.&#10;원본보다 크게 볼 때 픽셀을 뭉개지 않고 그대로 보여 줍니다.">▣ 픽셀</button>
       <span id="mediaName"></span>
-      <button id="btnGallery" title="이 평가 대상의 대표 썸네일만 타일로 모아 봅니다 (지정하지 않았으면 카드에 보이는 처음 6개). 타일을 누르면 그 파일을 엽니다">▦ 대표 썸네일 모아보기</button>
+      <button id="btnGallery" title="이 평가 대상의 대표 썸네일만 타일로 모아 봅니다 (지정하지 않았으면 카드에 보이는 처음 5개). 타일을 누르면 그 파일을 엽니다">▦ 대표 썸네일 모아보기</button>
       <button id="btnCover" title="지금 보고 있는 이미지·영상을 순위표의 첫 번째 썸네일로 지정">☆ 대표 썸네일로 지정</button>
     </div>
     <div id="previewWrap">
@@ -601,6 +616,9 @@ async function save() {
 
 /* ---------- 데이터: 100점 만점 단일 점수 ---------- */
 const clampScore = v => Math.round(Math.min(100, Math.max(0, v)) * 100) / 100;
+const BONUS_TIP = "가감점: 기본 점수와 별도로 반영할 요소(추가 성과, 규정 위반 등)를 더하거나 뺍니다.\n합계(점수 + 가감점)로 순위와 등급이 정해집니다. 감점은 음수로, 비우면 0.\n이유는 태그나 코멘트에 남기세요.";
+const COVER_MAX = 5;   // 카드 썸네일·대표 썸네일 최대 개수 (첫 칸은 순위·등급·합계)
+const clampBonus = v => Math.round(Math.min(100, Math.max(-100, v)) * 100) / 100;   // 가감점: -100 ~ +100 (음수 = 감점)
 /* 초기 개발판(평가 항목별 점수) 기록은 모든 항목을 채점한 경우에만 100점 기준으로 환산한다 */
 /* 점수와 코멘트는 각각 누가(By), 언제(At, ms) 입력했는지 함께 기록한다.
    At이 있으면 그 항목을 "입력한 적 있음"으로 본다(점수를 지운 것도 기록). 이전 기록은 At=0, By="" */
@@ -630,11 +648,13 @@ function normalize(data) {
     else if (score !== null) { rec.scoreBy = ""; rec.scoreAt = 0; }
     if (cm.at !== null) { rec.commentBy = cm.by; rec.commentAt = cm.at; }
     else if (rec.comment) { rec.commentBy = ""; rec.commentAt = 0; }
+    const bm = metaOf(r?.bonusBy, r?.bonusAt);   // 가감점: 값(없으면 0으로 취급), 입력자, 입력 시각
+    if (bm.at !== null) { if (Number.isFinite(r?.bonus) && clampBonus(r.bonus) !== 0) rec.bonus = clampBonus(r.bonus); rec.bonusBy = bm.by; rec.bonusAt = bm.at; }
     const am = metaOf(r?.assigneeBy, r?.assigneeAt);   // 담당 평가자: 값, 지정한 사람, 지정 시각
     if (am.at !== null) { rec.assignee = String(r?.assignee ?? "").slice(0, 100); rec.assigneeBy = am.by; rec.assigneeAt = am.at; }
     const tm = metaOf(r?.tagsBy, r?.tagsAt);   // 태그: 전체를 하나의 문자열로 ("태그1, 태그2")
     if (tm.at !== null) { rec.tags = joinTags(parseTags(r?.tags)); rec.tagsBy = tm.by; rec.tagsAt = tm.at; }
-    const vm = metaOf(r?.coverBy, r?.coverAt);   // 대표 썸네일: 평가 대상 폴더 안의 파일 경로 목록 (최대 6개, 왼쪽부터)
+    const vm = metaOf(r?.coverBy, r?.coverAt);   // 대표 썸네일: 평가 대상 폴더 안의 파일 경로 목록 (왼쪽부터. 화면에는 최대 5개, 이전 버전 기록을 위해 6개까지 읽는다)
     if (vm.at !== null) {
       const list = Array.isArray(r?.cover) ? r.cover : (r?.cover ? [r.cover] : []);
       rec.cover = [...new Set(list.filter(x => typeof x === "string" && x).map(x => x.slice(0, 1000)))].slice(0, 6);
@@ -667,7 +687,7 @@ async function undo() {
 }
 let commentUndoFor = null;   // 코멘트는 한 칸에 이어서 입력한 내용을 한 번에 되돌린다
 /* 이 PC에 폴더가 없어도 평가 기록이 있는 평가 대상은 목록·순위표·엑셀에 포함한다 (빨간색 · 미디어 누락) */
-const hasData = r => !!r && ["score", "comment", "tags", "assignee", "cover"].some(f => Number.isFinite(r[f + "At"])) || Number.isFinite(r?.score);
+const hasData = r => !!r && ["score", "bonus", "comment", "tags", "assignee", "cover"].some(f => Number.isFinite(r[f + "At"])) || Number.isFinite(r?.score);
 const isMissing = name => !folders.has(name);
 function allNames() {
   const names = [...folders.keys()];
@@ -679,15 +699,18 @@ function ensureRecord(name) {
   return record(name);
 }
 const scoreOf = name => { const s = record(name)?.score; return Number.isFinite(s) ? s : null; };
+/* 순위·등급은 합계(점수 + 가감점)로. 점수가 없으면 미평가 (가감점만 있어도 미평가) */
+const bonusOf = name => { const b = record(name)?.bonus; return Number.isFinite(b) ? b : null; };
+const totalOf = name => { const s = scoreOf(name); return s === null ? null : Math.round((s + (bonusOf(name) ?? 0)) * 100) / 100; };
 
 /* 점수 높은 순. 동점이면 드래그로 정한 위치(pos), 그다음 이름순. 동점은 같은 순위. */
 function ranking() {
   const names = allNames();
-  const ranked = names.filter(n => scoreOf(n) !== null).sort((a, b) =>
-    (scoreOf(b) - scoreOf(a)) || ((record(a).pos ?? Infinity) - (record(b).pos ?? Infinity)) || collator.compare(a, b));
-  const unscored = names.filter(n => scoreOf(n) === null).sort(collator.compare);
+  const ranked = names.filter(n => totalOf(n) !== null).sort((a, b) =>
+    (totalOf(b) - totalOf(a)) || ((record(a).pos ?? Infinity) - (record(b).pos ?? Infinity)) || collator.compare(a, b));
+  const unscored = names.filter(n => totalOf(n) === null).sort(collator.compare);
   const rankOf = new Map();
-  ranked.forEach((n, i) => rankOf.set(n, i && scoreOf(ranked[i - 1]) === scoreOf(n) ? rankOf.get(ranked[i - 1]) : i + 1));
+  ranked.forEach((n, i) => rankOf.set(n, i && totalOf(ranked[i - 1]) === totalOf(n) ? rankOf.get(ranked[i - 1]) : i + 1));
   return { ranked, unscored, rankOf };
 }
 
@@ -704,16 +727,33 @@ function setScore(name, value) {
   if (next === scoreOf(name)) { refreshViews(name); return; }   // 값이 그대로면(100점에서 +5 등) 입력 기록을 남기지 않음
   pushUndo(`${name} 점수`);
   const rec = ensureRecord(name);
-  if (next === null) { delete rec.score; delete rec.pos; }
+  if (next === null) {
+    delete rec.score; delete rec.pos;
+    if (Number.isFinite(rec.bonus)) { delete rec.bonus; rec.bonusBy = who; rec.bonusAt = Date.now(); }   // 점수를 지우면 가감점도 함께 지운다
+  }
   else rec.score = next;
   rec.scoreBy = who; rec.scoreAt = Date.now();
+  save();
+  refreshViews(name);
+}
+function setBonus(name, value) {
+  const who = requireEvaluator();
+  if (!who) { refreshViews(); return; }
+  if (current !== name) select(name);
+  if (scoreOf(name) === null) { refreshViews(name); return say(`${name}: 점수를 먼저 입력해야 가감점을 넣을 수 있습니다.`, true); }
+  const next = value === null || !Number.isFinite(value) || clampBonus(value) === 0 ? null : clampBonus(value);   // 0은 비운 것과 같다
+  if (next === bonusOf(name)) { refreshViews(name); return; }
+  pushUndo(`${name} 가감점`);
+  const rec = ensureRecord(name);
+  if (next === null) delete rec.bonus; else rec.bonus = next;
+  rec.bonusBy = who; rec.bonusAt = Date.now();
   save();
   refreshViews(name);
 }
 /* 등급표 (점수 하한 기준) */
 const GRADES = [[95, "A+"], [90, "A"], [85, "B+"], [80, "B"], [75, "C+"], [70, "C"], [65, "D+"], [60, "D"], [0, "F"]];
 const GRADE_RANGE = { "A+": "95~100", A: "90~94", "B+": "85~89", B: "80~84", "C+": "75~79", C: "70~74", "D+": "65~69", D: "60~64", F: "0~59" };
-const gradeOf = s => s === null ? null : GRADES.find(([min]) => s >= min)[1];
+const gradeOf = s => s === null ? null : (GRADES.find(([min]) => s >= min) || GRADES[GRADES.length - 1])[1];   // 가감점으로 0 미만이 되면 F
 const gradeClass = g => "g-" + g[0];
 function stepScore(name, delta) {
   const s = scoreOf(name);
@@ -727,24 +767,29 @@ function applyDrop(name, above, below) {   // above, below: 놓은 위치의 바
   if (current !== name) select(name);
   const vis = ranking().ranked.filter(passFilter), at = vis.indexOf(name);
   if (at >= 0 && vis[at - 1] === above && vis[at + 1] === below) { refreshViews(name); return; }   // 제자리에 놓으면 변경 없음
+  const sa = above !== undefined ? totalOf(above) : null;   // 합계 기준
+  const sb = below !== undefined ? totalOf(below) : null;
+  const bonus = bonusOf(name) ?? 0;
+  let v;   // 놓은 자리의 합계. 점수 = 합계 - 가감점
+  if (sa === null && sb === null) v = totalOf(name) ?? 50 + bonus;
+  else if (sa === null) v = sb + 1;      // 맨 위: 1위보다 1점 높게
+  else if (sb === null) v = sa - 1;      // 맨 아래: 마지막보다 1점 낮게
+  else v = (sa + sb) / 2;
+  if (bonus && (v - bonus < 0 || v - bonus > 100) && (sa !== null || sb !== null)) {   // 가감점 때문에 점수(0~100)로는 그 자리에 갈 수 없는 경우
+    refreshViews(name);
+    return say(`${name}: 가감점(${fmt(bonus)}) 때문에 점수를 0~100점 안에서 바꿔서는 그 자리로 옮길 수 없습니다. 가감점을 먼저 조정하세요.`, true);
+  }
   pushUndo(`${name} 순위 이동`);
   const others = ranking().ranked.filter(n => n !== name);
   others.forEach((n, i) => { record(n).pos = i; });
-  const sa = above !== undefined ? scoreOf(above) : null;
-  const sb = below !== undefined ? scoreOf(below) : null;
-  let v;
-  if (sa === null && sb === null) v = scoreOf(name) ?? 50;
-  else if (sa === null) v = Math.min(100, sb + 1);      // 맨 위: 1위보다 1점 높게
-  else if (sb === null) v = Math.max(0, sa - 1);        // 맨 아래: 마지막보다 1점 낮게
-  else v = (sa + sb) / 2;
   const rec = ensureRecord(name);
-  rec.score = clampScore(v);
+  rec.score = clampScore(v - bonus);
   const pa = above !== undefined ? record(above).pos : null, pb = below !== undefined ? record(below).pos : null;
   rec.pos = pa === null ? (pb === null ? 0 : pb - 0.5) : (pb === null ? pa + 0.5 : (pa + pb) / 2);
   rec.scoreBy = who; rec.scoreAt = Date.now();
   save();
   refreshViews(name);
-  say(`${name}: ${fmt(rec.score)}점 입력` + (sa !== null && sb !== null && sa === sb ? " (위·아래가 동점이라 같은 점수)" : ""));
+  say(`${name}: ${fmt(rec.score)}점 입력` + (bonus ? ` (합계 ${fmt(totalOf(name))}점)` : "") + (sa !== null && sb !== null && sa === sb ? " (위·아래가 동점이라 같은 점수)" : ""));
 }
 
 /* ---------- 폴더 읽기 + 진행률 ---------- */
@@ -871,7 +916,7 @@ async function askOldProjects(newName, all, targetId) {
     const recs = Object.values(normalize(p.data).candidates).filter(hasData);
     if (!recs.length) continue;
     if (busy.has("pickboard:" + p.id)) { skipped.push(p.name); continue; }
-    const last = Math.max(0, ...recs.flatMap(r => ["score", "comment", "tags", "assignee", "cover"].map(f => r[f + "At"]).filter(Number.isFinite)));
+    const last = Math.max(0, ...recs.flatMap(r => ["score", "bonus", "comment", "tags", "assignee", "cover"].map(f => r[f + "At"]).filter(Number.isFinite)));
     olds.push({ p, count: recs.length, scored: recs.filter(r => Number.isFinite(r.score)).length, last });
   }
   if (skipped.length) oldNote = ` · 다른 탭에서 열려 있는 폴더(${skipped.join(", ")})의 평가는 그대로 둡니다.`;
@@ -969,8 +1014,8 @@ function markNoPreview(key) {
   noPreviewSet.add(key);
   for (const b of $("files").children) if (b.dataset.key === key) { b.classList.add("noPreview"); if (!b.classList.contains("readFail")) b.title = NO_PREVIEW_TIP; }
 }
-/* 순위표 썸네일 6칸: 지정한 대표 썸네일(왼쪽부터 지정 순서) → 남은 칸은 이미지·영상 → PDF 순으로 채움 */
-const coversOf = name => (name && project && Array.isArray(record(name)?.cover)) ? record(name).cover : [];
+/* 순위표 썸네일 5칸: 지정한 대표 썸네일(왼쪽부터 지정 순서) → 남은 칸은 이미지·영상 → PDF 순으로 채움 */
+const coversOf = name => (name && project && Array.isArray(record(name)?.cover)) ? record(name).cover.slice(0, COVER_MAX) : [];   // 이전 버전의 6번째 대표 썸네일은 쓰지 않는다(다음에 대표 썸네일을 바꿀 때 정리됨)
 /* 파일 순서: 대표 썸네일(지정 순서) → 이미지·영상 → PDF → 그 밖의 파일 (각각 파일 이름순).
    순위표 카드의 썸네일과 상세 보기 파일 목록·←→ 이동이 모두 이 순서를 쓴다 */
 function orderedFiles(files, name) {
@@ -980,12 +1025,13 @@ function orderedFiles(files, name) {
   const kind = f => isVisual(f.path) ? 0 : EXT(f.path) === "pdf" ? 1 : 2;
   return [...picked, ...rest.filter(f => kind(f) === 0), ...rest.filter(f => kind(f) === 1), ...rest.filter(f => kind(f) === 2)];
 }
-/* 카드 썸네일: 대표 썸네일을 하나라도 지정했으면 대표 썸네일만(최대 6개), 없으면 파일 목록 순서대로 처음 6개 */
+/* 카드 썸네일: 대표 썸네일을 하나라도 지정했으면 대표 썸네일만(최대 5개), 없으면 파일 목록 순서대로 처음 5개.
+   이전 버전에서 6개를 지정한 기록은 지우지 않고 앞의 5개만 보인다 */
 function mediaOf(files, name) {
   const byPath = new Map(files.map(f => [f.path, f]));
   const picked = coversOf(name).map(p => byPath.get(p)).filter(Boolean);
-  if (picked.length) return picked.slice(0, 6);
-  return orderedFiles(files, name).slice(0, 6);   // 썸네일을 만들 수 없는 파일(PDF, PPTX 등)은 글자 썸네일로 보인다
+  if (picked.length) return picked.slice(0, COVER_MAX);
+  return orderedFiles(files, name).slice(0, COVER_MAX);   // 썸네일을 만들 수 없는 파일(PDF, PPTX 등)은 글자 썸네일로 보인다
 }
 const detailFiles = () => current ? orderedFiles(folders.get(current) || [], current) : [];
 /* 글자 썸네일: 확장자(크게) + 파일 이름(작게). 이미지 썸네일을 만들면 그 위에 덮는다 */
@@ -1092,11 +1138,22 @@ function scoreBox(name, keepInput) {
   input.addEventListener("wheel", e => { if (document.activeElement === input) e.preventDefault(); }, { passive: false });   // 마우스 휠로도 바뀌지 않게
   input.addEventListener("focus", () => { if (current !== name) select(name); });   // 점수 칸을 누르면 그 카드도 선택
   input.disabled = !$("evaluator").value.trim();
-  keepInput(input);
+  const bonusInput = el("input", { type: "number", min: -100, max: 100, step: "any", placeholder: "0", className: "bonusInput", ariaLabel: name + " 가감점", title: BONUS_TIP });
+  bonusInput.onchange = () => {
+    const v = bonusInput.value.trim() === "" ? null : bonusInput.valueAsNumber;
+    if (v !== bonusOf(name)) setBonus(name, Number.isNaN(v) ? null : v);
+  };
+  bonusInput.onkeydown = input.onkeydown;
+  bonusInput.addEventListener("wheel", e => { if (document.activeElement === bonusInput) e.preventDefault(); }, { passive: false });
+  bonusInput.addEventListener("focus", () => { if (current !== name) select(name); });
+  bonusInput.disabled = input.disabled;
+  const total = el("span", { className: "bonusTotal", title: "합계 (점수 + 가감점). 순위와 등급의 기준" });
+  keepInput(input, bonusInput, total);
   return [
     el("button", { textContent: "−5", title: "5점 내리기", onclick: () => stepScore(name, -5) }),
     input,
-    el("button", { textContent: "+5", title: "5점 올리기", onclick: () => stepScore(name, +5) })
+    el("button", { textContent: "+5", title: "5점 올리기", onclick: () => stepScore(name, +5) }),
+    el("span", { className: "bonusBox" }, "가감", bonusInput)
   ];
 }
 function buildCard(name) {
@@ -1106,12 +1163,12 @@ function buildCard(name) {
   const rank = el("span", { className: "crank" });
   const grade = el("span", { className: "cgrade" });
   const cname = el("span", { className: "cname", textContent: name, title: name, onclick: () => select(name) });
-  let input;
-  const box = el("span", { className: "scorebox" }, ...scoreBox(name, i => { input = i; }));
+  let input, bonusInput, total;
+  const box = el("span", { className: "scorebox" }, ...scoreBox(name, (i, b, t) => { input = i; bonusInput = b; total = t; }));
   const media = mediaOf(folders.get(name) || [], name);
   const covers = coversOf(name);
   const thumbs = media.length
-    ? el("div", { className: "thumbs" }, ...Array.from({ length: 6 }, (_, i) => {
+    ? el("div", { className: "thumbs" }, ...Array.from({ length: COVER_MAX }, (_, i) => {
         const item = media[i];
         if (!item) return el("span", { className: "thumb none" });
         const ext = EXT(item.path);
@@ -1138,8 +1195,9 @@ function buildCard(name) {
     clearTimeout(listTimer); listTimer = setTimeout(renderList, 400);
     save();
   };
-  card.append(el("div", { className: "ctop" }, handle, rank, grade, box, cname), thumbs, comment);
-  card.refs = { rank, input, comment, grade };
+  const rankTile = el("div", { className: "rankTile", title: "순위 · 등급 · 합계(점수 + 가감점)" }, rank, el("div", { className: "tg" }, grade, total));
+  card.append(el("div", { className: "ctop" }, handle, box, cname), el("div", { className: "cmid" }, rankTile, thumbs), comment);
+  card.refs = { rank, input, comment, grade, bonusInput, total };
   card.addEventListener("click", e => {   // 카드의 빈 곳(빈 썸네일 칸, 순위·등급, 여백 등)을 눌러도 선택
     if (e.target.closest("button, input, textarea, a, .handle")) return;
     if (current !== name) select(name);
@@ -1157,15 +1215,21 @@ function buildCard(name) {
   return card;
 }
 function updateCard(card, name, rank) {
-  const { rank: r, input, comment, grade } = card.refs;
-  const g = gradeOf(scoreOf(name));
+  const { rank: r, input, comment, grade, bonusInput, total } = card.refs;
+  const g = gradeOf(totalOf(name));
   grade.textContent = g || "";
   grade.className = "cgrade" + (g ? " " + gradeClass(g) : "");
-  grade.title = g ? `등급 ${g} (${GRADE_RANGE[g]}점)` : "";
-  r.textContent = rank ?? "–";
+  grade.title = g ? `등급 ${g} (${GRADE_RANGE[g]}점)` + (bonusOf(name) ? " · 합계 기준" : "") : "";
+  r.textContent = rank ?? "미평가";
   r.classList.toggle("on", rank != null);   // 순위가 있으면 진한 배지로 잘 보이게
   const s = scoreOf(name);
   if (document.activeElement !== input) input.value = s === null ? "" : fmt(s);
+  const b = bonusOf(name);
+  if (document.activeElement !== bonusInput) bonusInput.value = b === null ? "" : fmt(b);
+  bonusInput.disabled = !$("evaluator").value.trim() || s === null;   // 점수가 없으면 가감점 칸을 잠근다
+  bonusInput.title = s === null ? "점수를 먼저 입력해야 가감점을 넣을 수 있습니다." : BONUS_TIP;
+  if (bonusInput.parentElement) bonusInput.parentElement.title = bonusInput.title;   // 잠긴 칸은 툴팁이 안 뜰 수 있어 감싼 칸에도
+  total.textContent = totalOf(name) === null ? "" : fmt(totalOf(name));
   if (document.activeElement !== comment) comment.value = record(name)?.comment || "";
   comment.title = metaTitle(name);
   card.setAttribute("aria-current", name === current);
@@ -1249,7 +1313,7 @@ $("boardScroll").addEventListener("drop", e => {
 
 /* ---------- 1열: 평가 리스트 ---------- */
 /* 평가 수정 이력으로 관리하는 항목: 점수, 코멘트, 대표 썸네일 */
-const EDIT_FIELDS = ["score", "comment", "tags", "cover"];
+const EDIT_FIELDS = ["score", "bonus", "comment", "tags", "cover"];
 /* 마지막 수정: 세 항목 중 가장 나중에 입력한 쪽 */
 function lastEdit(name) {
   const r = record(name);
@@ -1284,7 +1348,7 @@ function sortedNames(ranked, unscored) {
   const { key, dir } = sortState;
   const value = n => key === "rank" ? (scoreOf(n) === null ? null : order.get(n))
     : key === "name" ? n
-    : key === "score" ? scoreOf(n)
+    : key === "score" ? totalOf(n)
     : key === "assignee" ? (record(n)?.assignee || null)
     : key === "by" ? (lastEdit(n)?.by || null)
     : (lastEdit(n) ? lastEdit(n).at : null);
@@ -1303,15 +1367,18 @@ function renderList() {
     th.setAttribute("aria-sort", on ? (sortState.dir === 1 ? "ascending" : "descending") : "none");
   });
   if (!project) return;
+  const scoreTh = document.querySelector('#listTable th[data-key="score"]');   // 점수 열은 합계(점수 + 가감점) 기준
+  scoreTh.firstChild.textContent = "점수";
+  scoreTh.title = "점수(가감점 포함)로 정렬";
   const { ranked, unscored, rankOf } = ranking();
   visibleNames = sortedNames(ranked, unscored).filter(passFilter);
   $("list").replaceChildren(...visibleNames.map((name, i) => {
-    const s = scoreOf(name), last = lastEdit(name), asg = record(name)?.assignee || "";
+    const s = totalOf(name), last = lastEdit(name), asg = record(name)?.assignee || "";
     const tr = el("tr", { tabIndex: 0, title: name },
       el("td", { className: "num dim", textContent: i + 1 }),
       el("td", { textContent: name }),
       el("td", { className: "num", textContent: rankOf.get(name) ?? "–" }),
-      el("td", { className: "num" + (s === null ? " dim" : ""), textContent: s === null ? "–" : fmt(s) }),
+      el("td", { className: "num" + (s === null ? " dim" : ""), textContent: s === null ? "–" : fmt(s), title: bonusOf(name) && s !== null ? `점수 ${fmt(scoreOf(name))} + 가감점 ${fmt(bonusOf(name))}` : "" }),
       el("td", { className: asg ? "" : "dim", textContent: asg || "–" }),
       el("td", { className: last?.by ? "" : "dim", textContent: last ? (last.by || "기록 없음") : "–" }),
       el("td", { className: "dim", textContent: last ? shortWhen(last.at) : "–" }));
@@ -1368,7 +1435,7 @@ const NO_VALUE = "\u0000none";
 const FILTERS = {
   assignee: { btn: "btnFilterAsg", label: "담당자 필터", none: "(담당자 없음)", note: "지정된 담당자 기준",
     values: n => [record(n)?.assignee].filter(Boolean) },
-  evaluator: { btn: "btnFilter", label: "평가자 필터", none: "(평가자 없음)", note: "점수·코멘트·태그·대표 썸네일을 마지막으로 입력한 평가자 기준",
+  evaluator: { btn: "btnFilter", label: "평가자 필터", none: "(평가자 없음)", note: "점수·가감점·코멘트·태그·대표 썸네일을 마지막으로 입력한 평가자 기준",
     values: n => [...new Set(EDIT_FIELDS.map(f => record(n)?.[f + "By"]).filter(Boolean))] },
   tags: { btn: "btnFilterTag", label: "태그 필터", none: "(태그 없음)", note: "체크한 태그 중 하나라도 붙은 평가 대상",
     values: n => tagsOf(n) }
@@ -1580,6 +1647,7 @@ function metaTitle(name) {
   const rec = record(name), parts = [];
   if (rec?.assignee) parts.push(`담당자: ${rec.assignee}`);
   if (Number.isFinite(rec?.scoreAt)) parts.push(`점수: ${rec.scoreBy || "평가자 기록 없음"} · ${when(rec.scoreAt)}`);
+  if (Number.isFinite(rec?.bonusAt)) parts.push(`가감점${Number.isFinite(rec.bonus) ? "" : "(지움)"}: ${rec.bonusBy || "평가자 기록 없음"} · ${when(rec.bonusAt)}`);
   if (Number.isFinite(rec?.commentAt)) parts.push(`코멘트: ${rec.commentBy || "평가자 기록 없음"} · ${when(rec.commentAt)}`);
   if (Number.isFinite(rec?.tagsAt)) parts.push(`태그${rec.tags ? "" : "(모두 뗌)"}: ${rec.tagsBy || "평가자 기록 없음"} · ${when(rec.tagsAt)}`);
   if (Number.isFinite(rec?.coverAt)) parts.push(`대표 썸네일${rec.cover?.length ? "" : "(해제)"}: ${rec.coverBy || "평가자 기록 없음"} · ${when(rec.coverAt)}`);
@@ -1602,8 +1670,8 @@ function renderDetail() {
 function updateDetailScore() {
   if (!current) return;
   const { rankOf, ranked } = ranking();
-  const s = scoreOf(current), asg = record(current)?.assignee;
-  $("detailInfo").textContent = (s === null ? "미평가" : `${rankOf.get(current)}위 / ${ranked.length}개 · ${fmt(s)}점 · ${gradeOf(s)}`) + (asg ? ` · 담당자 ${asg}` : "") + (isMissing(current) ? " · 폴더 없음(미디어 누락)" : "");
+  const s = totalOf(current), asg = record(current)?.assignee, b = bonusOf(current) ?? 0;
+  $("detailInfo").textContent = (s === null ? "미평가" : `${rankOf.get(current)}위 / ${ranked.length}개 · ` + (b ? `합계 ${fmt(s)}점(${fmt(scoreOf(current))} ${b < 0 ? "−" : "+"} ${fmt(Math.abs(b))})` : `${fmt(s)}점`) + ` · ${gradeOf(s)}`) + (asg ? ` · 담당자 ${asg}` : "") + (isMissing(current) ? " · 폴더 없음(미디어 누락)" : "");
   $("detailInfo").title = metaTitle(current);
   renderTags();
 }
@@ -1722,7 +1790,7 @@ function updateMediaNav() {
   $("btnCover").classList.toggle("isCover", isCover);   // 지금 보는 미디어가 대표 썸네일이면 빨간색
   $("btnCover").disabled = !file || !$("evaluator").value.trim();
   $("btnCover").title = !file ? "파일을 고르면 대표 썸네일로 지정할 수 있습니다."
-    : !$("evaluator").value.trim() ? "평가자 이름을 입력해야 지정할 수 있습니다." : "지금 보고 있는 미디어를 대표 썸네일에 추가 (최대 6개, 넘으면 가장 먼저 지정한 것이 빠짐). 대표 썸네일이 있으면 카드에는 대표 썸네일만 보입니다.";
+    : !$("evaluator").value.trim() ? "평가자 이름을 입력해야 지정할 수 있습니다." : "지금 보고 있는 미디어를 대표 썸네일에 추가 (최대 5개, 넘으면 가장 먼저 지정한 것이 빠짐). 대표 썸네일이 있으면 카드에는 대표 썸네일만 보입니다.";
   $("btnPrevMedia").disabled = i <= 0;
   $("btnNextMedia").disabled = i < 0 || i >= files.length - 1;
 }
@@ -1753,9 +1821,9 @@ $("btnCover").onclick = () => {
   const have = new Set((folders.get(current) || []).map(f => f.path));   // 폴더에서 지워진 파일 이름은 대표 썸네일 기록에서 정리한다
   let dropped = null;
   if (clear) rec.cover = coversOf(current).filter(p => have.has(p) && p !== file.path);
-  else {   // 이미 지정한 대표 썸네일 뒤에 하나씩 추가 (최대 6개)
+  else {   // 이미 지정한 대표 썸네일 뒤에 하나씩 추가 (최대 5개)
     const list = coversOf(current).filter(p => have.has(p) && p !== file.path);
-    if (list.length >= 6) dropped = list.shift();
+    while (list.length >= COVER_MAX) dropped = list.shift();
     rec.cover = [...list, file.path];
   }
   rec.coverBy = who; rec.coverAt = Date.now();
@@ -2322,14 +2390,26 @@ async function readPickBoardFile(file) {
 
 /* 병합: 평가 대상별 점수·코멘트를 항목 단위로 합친다.
    한쪽에만 있으면 가져오고, 값이 같으면 그대로, 값이 다르면 충돌 → 규칙으로 해결 */
-const fieldOf = (rec, f) => f === "score"
-  ? (Number.isFinite(rec.scoreAt) ? { value: Number.isFinite(rec.score) ? rec.score : null, by: rec.scoreBy || "", at: rec.scoreAt } : null)
-  : (Number.isFinite(rec[f + "At"]) ? { value: rec[f] ?? (f === "cover" ? [] : ""), by: rec[f + "By"] || "", at: rec[f + "At"] } : null);
+/* 병합에서 점수와 가감점은 하나의 '점수' 항목: 둘 중 하나라도 다르면 충돌, 고른 쪽의 점수와 가감점을 함께 가져온다.
+   입력자·시각은 둘 중 더 나중에 바꾼 쪽 (가장 최신·평가자 선택 규칙의 기준) */
+const fieldOf = (rec, f) => {
+  if (f !== "score") return Number.isFinite(rec[f + "At"]) ? { value: rec[f] ?? (f === "cover" ? [] : ""), by: rec[f + "By"] || "", at: rec[f + "At"] } : null;
+  const sAt = Number.isFinite(rec.scoreAt), bAt = Number.isFinite(rec.bonusAt);
+  if (!sAt && !bAt) return null;
+  const useB = bAt && (!sAt || rec.bonusAt > rec.scoreAt);
+  return {
+    value: { s: Number.isFinite(rec.score) ? rec.score : null, b: Number.isFinite(rec.bonus) && rec.bonus !== 0 ? rec.bonus : null },
+    by: (useB ? rec.bonusBy : rec.scoreBy) || "", at: useB ? rec.bonusAt : rec.scoreAt,
+    parts: { scoreBy: sAt ? rec.scoreBy || "" : null, scoreAt: sAt ? rec.scoreAt : null, bonusBy: bAt ? rec.bonusBy || "" : null, bonusAt: bAt ? rec.bonusAt : null }
+  };
+};
 function setField(rec, f, v) {
-  if (f === "score") {
-    if (v.value === null) delete rec.score; else rec.score = v.value;
+  if (f === "score") {   // 고른 쪽의 점수·가감점 상태를 그대로 옮긴다 (그쪽에 없는 기록은 지움)
+    const p = v.parts;
+    delete rec.score; delete rec.scoreBy; delete rec.scoreAt; delete rec.bonus; delete rec.bonusBy; delete rec.bonusAt;
     delete rec.pos;   // 다른 PC의 동점 순서는 의미가 없으므로 버린다
-    rec.scoreBy = v.by; rec.scoreAt = v.at;
+    if (p.scoreAt !== null) { if (v.value.s !== null) rec.score = v.value.s; rec.scoreBy = p.scoreBy; rec.scoreAt = p.scoreAt; }
+    if (p.bonusAt !== null) { if (v.value.b !== null) rec.bonus = v.value.b; rec.bonusBy = p.bonusBy; rec.bonusAt = p.bonusAt; }
   } else {
     rec[f] = v.value; rec[f + "By"] = v.by; rec[f + "At"] = v.at;
   }
@@ -2380,11 +2460,15 @@ function decide(rule, rows, curAssignee) {
   }
   return out;
 }
+const mergeTotal = v => v.s === null ? null : Math.round((v.s + (v.b ?? 0)) * 100) / 100;
 function mergeValueNode(name, f, v) {
   if (!v) return el("span", { className: "mgNote", textContent: "(기록 없음)" });
-  if (f === "score") return v.value === null ? el("span", { textContent: "(점수를 지움)" })
-    : el("span", {}, el("span", { className: "mgScore", textContent: fmt(v.value) + "점" }),
-        el("span", { className: "mgGrade " + gradeClass(gradeOf(v.value)), textContent: gradeOf(v.value) }));
+  if (f === "score") {   // 점수 (+ 가감점 = 합계) · 등급은 합계 기준
+    const { s, b } = v.value, t = mergeTotal(v.value);
+    if (s === null) return el("span", { textContent: "(점수 없음)" + (b !== null ? ` · 가감 ${b > 0 ? "+" : ""}${fmt(b)}` : "") });
+    return el("span", {}, el("span", { className: "mgScore", textContent: b === null ? fmt(s) + "점" : `${fmt(s)} ${b < 0 ? "−" : "+"} 가감 ${fmt(Math.abs(b))} = ${fmt(t)}점` }),
+      el("span", { className: "mgGrade " + gradeClass(gradeOf(t)), textContent: gradeOf(t) }));
+  }
   if (f === "cover") {
     if (!v.value?.length) return el("span", { textContent: "(지정 없음)" });
     const files = folders.get(name) || [];
@@ -2402,9 +2486,10 @@ function mergeValueNode(name, f, v) {
 }
 function rowDiff(f, a, b) {
   if (f === "score") {
-    if (a.value === null || b.value === null) return a.value === null ? "현재 쪽은 점수를 지움" : "가져온 쪽은 점수를 지움";
-    const dv = Math.round((b.value - a.value) * 100) / 100;
-    return `가져온 값 ${dv > 0 ? "+" : ""}${fmt(dv)}점` + (gradeOf(a.value) !== gradeOf(b.value) ? ` · ${gradeOf(a.value)}→${gradeOf(b.value)}` : "");
+    const ta = mergeTotal(a.value), tb = mergeTotal(b.value);
+    if (ta === null || tb === null) return ta === null && tb === null ? "가감점만 다름 (양쪽 모두 점수 없음)" : ta === null ? "현재 쪽은 점수 없음" : "가져온 쪽은 점수 없음";
+    const dv = Math.round((tb - ta) * 100) / 100;
+    return (dv ? `가져온 값 합계 ${dv > 0 ? "+" : ""}${fmt(dv)}점` : "합계는 같음 (점수·가감점 구성이 다름)") + (gradeOf(ta) !== gradeOf(tb) ? ` · ${gradeOf(ta)}→${gradeOf(tb)}` : "");
   }
   if (f === "comment") return `${a.value.length}자 / ${b.value.length}자`;
   if (f === "tags") {
@@ -2430,7 +2515,7 @@ function askCandidate(name, rows, curAssignee, no, ctx = {}) {
     $("mgSrcA").textContent = `이 브라우저의 평가 (현재 평가자: ${$("evaluator").value.trim() || "없음"})`;
     $("mgSrcB").textContent = `${ctx.fileName || ""}` + (ctx.exportedBy ? ` · 내보낸 사람: ${ctx.exportedBy}` : "") + (ctx.exportedAt ? ` · ${when(Date.parse(ctx.exportedAt))}` : "");
     const media = folders.has(name) ? mediaOf(folders.get(name), name) : [];
-    $("mgThumbs").replaceChildren(...(media.length ? Array.from({ length: 6 }, (_, i) => {
+    $("mgThumbs").replaceChildren(...(media.length ? Array.from({ length: COVER_MAX }, (_, i) => {
       const item = media[i];
       if (!item) return el("span", { className: "thumb none" });
       const t = el("span", { className: "thumb" + (canPreview(item.path) ? "" : " noPreview"), title: item.path }, textThumb(item.path));
@@ -2635,8 +2720,8 @@ async function mergeFrom(file) {
   }
 };
 
-/* CSV: 평가 카드에 실제로 보이는 썸네일 6칸 (직접 지정한 것 + 자동으로 채운 것) */
-const thumbCells = n => { const m = isMissing(n) ? coversOf(n) : mediaOf(folders.get(n) || [], n).map(f => f.path); return Array.from({ length: 6 }, (_, i) => m[i] ?? ""); };
+/* CSV: 평가 카드에 실제로 보이는 썸네일 5칸 (직접 지정한 것 + 자동으로 채운 것) */
+const thumbCells = n => { const m = isMissing(n) ? coversOf(n) : mediaOf(folders.get(n) || [], n).map(f => f.path); return Array.from({ length: COVER_MAX }, (_, i) => m[i] ?? ""); };
 /* 오프라인 PickBoard: 이 페이지의 원래 HTML을 PickBoard_v버전.html 하나로 내려받는다(도움말은 넣지 않음).
    받은 파일에서는 도움말 링크가 온라인 도움말 주소를 열도록 바꾸고, 오프라인 PickBoard 버튼은 숨긴다 */
 const ONLINE_MANUAL = "https://lswsox.github.io/PickBoard/PickBoard_manual.html";
@@ -2662,12 +2747,12 @@ $("csvOk").onclick = async () => {
     return `"${s.replaceAll('"', '""')}"`;
   };
   const { ranked, unscored, rankOf } = ranking();
-  const lines = [["순위", "평가 대상", "점수(100)", "등급", "상태", "자료 폴더", "담당자", "코멘트", "점수 입력자", "점수 입력 시각", "코멘트 입력자", "코멘트 입력 시각", "태그", "태그 입력자", "태그 입력 시각", "대표 썸네일 1", "대표 썸네일 2", "대표 썸네일 3", "대표 썸네일 4", "대표 썸네일 5", "대표 썸네일 6", "대표 썸네일 직접 지정", "대표 썸네일 지정자", "대표 썸네일 지정 시각"]];
+    const lines = [["순위", "평가 대상", "점수(100)", "가감점", "합계", "등급", "상태", "자료 폴더", "담당자", "코멘트", "점수 입력자", "점수 입력 시각", "가감점 입력자", "가감점 입력 시각", "코멘트 입력자", "코멘트 입력 시각", "태그", "태그 입력자", "태그 입력 시각", "대표 썸네일 1", "대표 썸네일 2", "대표 썸네일 3", "대표 썸네일 4", "대표 썸네일 5", "대표 썸네일 직접 지정", "대표 썸네일 지정자", "대표 썸네일 지정 시각"]];
   const iso = at => Number.isFinite(at) && at ? new Date(at).toLocaleString("sv-SE") : "";
   for (const n of [...ranked, ...unscored]) {
-    const s = scoreOf(n), r = record(n);
-    lines.push([rankOf.get(n) ?? "", n, s ?? "", gradeOf(s) ?? "", s === null ? "미평가" : "평가", isMissing(n) ? "없음(미디어 누락)" : "있음", r?.assignee ?? "", r?.comment ?? "",
-      r?.scoreBy ?? "", iso(r?.scoreAt), r?.commentBy ?? "", iso(r?.commentAt), r?.tags ?? "", r?.tagsBy ?? "", iso(r?.tagsAt), ...thumbCells(n), (isMissing(n) ? coversOf(n) : coversOf(n).filter(p => (folders.get(n) || []).some(f => f.path === p))).length ? "예" : "아니요", r?.coverBy ?? "", iso(r?.coverAt)]);
+    const s = scoreOf(n), r = record(n), t = totalOf(n);
+    lines.push([rankOf.get(n) ?? "", n, s ?? "", bonusOf(n) ?? "", t ?? "", gradeOf(t) ?? "", s === null ? "미평가" : "평가", isMissing(n) ? "없음(미디어 누락)" : "있음", r?.assignee ?? "", r?.comment ?? "",
+      r?.scoreBy ?? "", iso(r?.scoreAt), r?.bonusBy ?? "", iso(r?.bonusAt), r?.commentBy ?? "", iso(r?.commentAt), r?.tags ?? "", r?.tagsBy ?? "", iso(r?.tagsAt), ...thumbCells(n), (isMissing(n) ? coversOf(n) : coversOf(n).filter(p => (folders.get(n) || []).some(f => f.path === p))).length ? "예" : "아니요", r?.coverBy ?? "", iso(r?.coverAt)]);
   }
   const saved = await saveAs(`pickboard_순위표_${stamp()}.csv`, "﻿" + lines.map(l => l.map(cell).join(",")).join("\r\n"), "text/csv;charset=utf-8", "엑셀용 순위표 (CSV)", ".csv");
   if (!saved) return;   // 저장 창에서 취소하면 안내 창을 그대로 둔다
@@ -2766,7 +2851,7 @@ function markEvaluator() {
     c.placeholder = locked ? "평가자 이름을 입력해야 코멘트를 쓸 수 있습니다." : "코멘트 입력";
   });
   if (typeof updateMediaNav === "function") updateMediaNav();
-  document.querySelectorAll(".scorebox input").forEach(i => { i.disabled = locked; });
+  document.querySelectorAll(".scorebox input").forEach(i => { i.disabled = locked || (i.classList.contains("bonusInput") && i.closest(".card") && scoreOf(i.closest(".card").dataset.name) === null); });   // 점수·가감점 칸 (가감점은 점수가 있을 때만)
   document.querySelectorAll(".handle").forEach(h => { h.draggable = !locked; });
   $("evaluator").title = locked ? "평가자 이름을 입력해야 점수와 코멘트를 입력할 수 있습니다." : "";
   if (typeof updateSelectionUI === "function") updateSelectionUI();
