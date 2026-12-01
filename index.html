@@ -129,6 +129,11 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .scorebox input{width:64px;text-align:right;font:inherit;font-weight:bold;border:1px solid var(--line);border-radius:6px;padding:3px 6px}
 .thumbs{display:grid;grid-template-columns:repeat(6,var(--thumb));grid-auto-rows:var(--thumb);gap:4px;margin:8px 0 6px}
 .thumb{width:var(--thumb);height:var(--thumb);border:1px solid var(--line);border-radius:4px;background:#eef0f3;padding:0;position:relative;overflow:hidden;color:var(--sub);font-size:11px;font-weight:bold}
+.thumb .label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:3px;text-align:center;pointer-events:none}
+.thumb .label b{font-size:12px;letter-spacing:.3px}
+.thumb .label small{font-weight:normal;font-size:9.5px;line-height:1.15;max-height:2.35em;overflow:hidden;word-break:break-all;color:#4b5563}
+.thumb.noPreview{background:#fde2e2;border-color:#e8a3a3;color:#b91c1c}
+.thumb.noPreview .label small{color:#8a1c1c}
 .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .thumb .play{position:absolute;right:3px;bottom:1px;color:#fff;text-shadow:0 0 3px #000;font-size:12px}
 .thumb.none{visibility:hidden}
@@ -169,7 +174,7 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #tagAll .tag.on{background:#ffe066;border-color:#e0b800;color:#000;font-weight:600}
 #tagAll .tag .cnt{color:var(--sub);font-size:11px;font-weight:normal}
 .tagSec{margin-top:12px;font-weight:600}
-#btnCover.isCover{background:var(--cover);border-color:var(--cover);color:#fff;font-weight:600}
+#btnCover.isCover{background:#fff3bf;border-color:#e6c200;color:#4d3b00;font-weight:600}
 #mediaNav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:6px 8px;border-bottom:1px solid var(--line)}
 #mediaNav button{white-space:nowrap;flex:none}
 #mediaNav[hidden]{display:none}
@@ -180,15 +185,15 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #files:empty{display:none}
 #files button{padding:2px 8px;font-size:12px}
 #files button[aria-current="true"]{border-color:var(--accent);color:var(--accent)}
-#files button.noPreview{background:#fff3bf;border-color:#e6c200;color:#4d3b00}
-#files button.noPreview:hover{background:#ffe98a}
-#files button.noPreview[aria-current="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:#4d3b00}
+#files button.noPreview{background:#dc2626;border-color:#b91c1c;color:#fff}
+#files button.noPreview:hover{background:#b91c1c}
+#files button.noPreview[aria-current="true"]{box-shadow:0 0 0 2px #1f2328}
 #files button.readFail,.thumb.readFail{border-color:#f59e0b;color:#b45309;background:#fff7e6}
 #files button.readFail::before{content:"⚠ "}
 #preview .empty{white-space:pre-line}
-#preview .cannot{white-space:normal;text-align:center;line-height:1.7;background:#fff3bf;border:1px solid #e6c200;border-radius:10px;padding:16px 22px;margin:16px;color:#4d3b00;font-size:14px}
+#preview .cannot{white-space:normal;text-align:center;line-height:1.7;background:#fde2e2;border:1px solid #dc2626;border-radius:10px;padding:16px 22px;margin:16px;color:#8a1c1c;font-size:14px}
 #preview .cannot b::before{content:"⚠ "}
-#files button.isCover{background:var(--cover);border-color:var(--cover);color:#fff}
+#files button.isCover{background:#fff3bf;border-color:#e6c200;color:#4d3b00}
 #files button.isCover[aria-current="true"]{box-shadow:0 0 0 2px #1f2328}
 #preview{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;position:relative}
 #preview iframe.pending{position:absolute;inset:0;opacity:0;pointer-events:none}
@@ -821,18 +826,22 @@ function orderedFiles(files, name) {
   const kind = f => isVisual(f.path) ? 0 : EXT(f.path) === "pdf" ? 1 : 2;
   return [...picked, ...rest.filter(f => kind(f) === 0), ...rest.filter(f => kind(f) === 1), ...rest.filter(f => kind(f) === 2)];
 }
-/* 카드 썸네일: 대표 썸네일을 하나라도 지정했으면 대표 썸네일만(최대 6개), 없으면 처음 6개의 미디어 */
+/* 카드 썸네일: 대표 썸네일을 하나라도 지정했으면 대표 썸네일만(최대 6개), 없으면 파일 목록 순서대로 처음 6개 */
 function mediaOf(files, name) {
   const byPath = new Map(files.map(f => [f.path, f]));
   const picked = coversOf(name).map(p => byPath.get(p)).filter(Boolean);
   if (picked.length) return picked.slice(0, 6);
-  return orderedFiles(files, name).filter(f => isVisual(f.path) || EXT(f.path) === "pdf").slice(0, 6);
+  return orderedFiles(files, name).slice(0, 6);   // 썸네일을 만들 수 없는 파일(PDF, PPTX 등)은 글자 썸네일로 보인다
 }
 const detailFiles = () => current ? orderedFiles(folders.get(current) || [], current) : [];
+/* 글자 썸네일: 확장자(크게) + 파일 이름(작게). 이미지 썸네일을 만들면 그 위에 덮는다 */
+function textThumb(path) {
+  return el("span", { className: "label" }, el("b", { textContent: EXT(path).toUpperCase() }), el("small", { textContent: path.split("/").pop() }));
+}
 function fileButton(f) {
   const b = el("button", { textContent: f.path, onclick: () => showFile(f) });
   b.dataset.key = f.key;
-  if (!canPreview(f.path) || noPreviewSet.has(f.key)) { b.classList.add("noPreview"); b.title = NO_PREVIEW_TIP; }   // 노란 바탕
+  if (!canPreview(f.path) || noPreviewSet.has(f.key)) { b.classList.add("noPreview"); b.title = NO_PREVIEW_TIP; }   // 빨간 바탕
   if (readFailed.has(f.key)) { b.classList.add("readFail"); b.title = "읽기 실패 — " + READ_FAIL_HELP; }
   return b;
 }
@@ -884,7 +893,8 @@ function requestThumb(tile, item) {
   }
   thumbCache.get(item.key).then(url => {
     if (!url) {
-      if (readFailed.has(item.key)) { tile.classList.add("readFail"); const l = tile.querySelector(".label"); if (l) l.textContent = "읽기 실패"; tile.title = "읽기 실패 · " + item.path; }
+      if (readFailed.has(item.key)) { tile.classList.add("readFail"); const l = tile.querySelector(".label b"); if (l) l.textContent = "읽기 실패"; tile.title = "읽기 실패 · " + item.path; }
+      else if (isVisual(item.path)) { tile.classList.add("noPreview"); noPreviewSet.add(item.key); }   // 이미지·영상인데 썸네일을 만들지 못함 (재생 불가 영상 등)
       return;
     }
     tile.querySelector(".label")?.remove();
@@ -951,8 +961,7 @@ function buildCard(name) {
         const item = media[i];
         if (!item) return el("span", { className: "thumb none" });
         const ext = EXT(item.path);
-        const t = el("button", { className: "thumb", title: item.path, onclick: () => select(name, item) },
-          el("span", { className: "label", textContent: ext.toUpperCase() }));
+        const t = el("button", { className: "thumb" + (canPreview(item.path) ? "" : " noPreview"), title: item.path, onclick: () => select(name, item) }, textThumb(item.path));
         if (VIDEO.has(ext)) t.append(el("span", { className: "play", textContent: "▶" }));
         if (covers.includes(item.path)) { t.append(el("span", { className: "star", textContent: "★" })); t.title = "대표 썸네일 · " + item.path; }
         t.dataset.i = i;
@@ -960,7 +969,7 @@ function buildCard(name) {
         return t;
       }))
     : isMissing(name) ? el("div", { className: "nomedia missing", textContent: "미디어 누락 — 이 PC의 자료 폴더에 이 포트폴리오 폴더가 없습니다", title: "평가 기록만 있고 폴더가 없습니다. 폴더 이름이 다르거나 빠졌는지 확인하세요." })
-    : el("div", { className: "nomedia", textContent: "미디어 파일 없음" });
+    : el("div", { className: "nomedia", textContent: "파일 없음" });
   const comment = el("textarea", { className: "ccomment", placeholder: "코멘트 입력", ariaLabel: name + " 코멘트" });
   comment.onfocus = () => { if (current !== name) select(name); };
   comment.onblur = () => { if (commentUndoFor === name) commentUndoFor = null; };
@@ -1537,8 +1546,8 @@ function updateMediaNav() {
   const file = files[i], isCover = !!file && coversOf(current).includes(file.path);
   $("btnCover").textContent = isCover ? "★ 대표 썸네일 해제" : "☆ 대표 썸네일로 지정";
   $("btnCover").classList.toggle("isCover", isCover);   // 지금 보는 미디어가 대표 썸네일이면 빨간색
-  $("btnCover").disabled = !file || !isVisual(file.path) || !$("evaluator").value.trim();
-  $("btnCover").title = !file || !isVisual(file.path) ? "이미지와 영상만 대표 썸네일로 지정할 수 있습니다."
+  $("btnCover").disabled = !file || !$("evaluator").value.trim();
+  $("btnCover").title = !file ? "파일을 고르면 대표 썸네일로 지정할 수 있습니다."
     : !$("evaluator").value.trim() ? "평가자 이름을 입력해야 지정할 수 있습니다." : "지금 보고 있는 미디어를 대표 썸네일에 추가 (최대 6개, 넘으면 가장 먼저 지정한 것이 빠짐). 대표 썸네일이 있으면 카드에는 대표 썸네일만 보입니다.";
   $("btnPrevMedia").disabled = i <= 0;
   $("btnNextMedia").disabled = i < 0 || i >= files.length - 1;
@@ -1564,13 +1573,13 @@ $("btnCover").onclick = () => {
   const who = requireEvaluator();
   if (!who || !current) return;
   const file = (folders.get(current) || []).find(f => f.key === currentFileKey);
-  if (!file || !isVisual(file.path)) return;
+  if (!file) return;
   pushUndo(`${current} 대표 썸네일`);
   const rec = ensureRecord(current), clear = coversOf(current).includes(file.path);
+  const have = new Set((folders.get(current) || []).map(f => f.path));   // 폴더에서 지워진 파일 이름은 대표 썸네일 기록에서 정리한다
   let dropped = null;
-  if (clear) rec.cover = coversOf(current).filter(p => p !== file.path);
-  else {
-    const have = new Set((folders.get(current) || []).map(f => f.path));   // 이미 지정한 대표 썸네일 뒤에 하나씩 추가 (최대 6개)
+  if (clear) rec.cover = coversOf(current).filter(p => have.has(p) && p !== file.path);
+  else {   // 이미 지정한 대표 썸네일 뒤에 하나씩 추가 (최대 6개)
     const list = coversOf(current).filter(p => have.has(p) && p !== file.path);
     if (list.length >= 6) dropped = list.shift();
     rec.cover = [...list, file.path];
@@ -1995,7 +2004,7 @@ function mergeValueNode(name, f, v) {
     return el("div", { className: "mgCovers" }, ...v.value.map(p => {
       const item = files.find(x => x.path === p);
       if (!item) return el("span", { className: "thumb mgMissing", title: p, textContent: "이 PC에 없음\n" + p.split("/").pop() });
-      const t = el("span", { className: "thumb", title: p }, el("span", { className: "label", textContent: EXT(p).toUpperCase() }));
+      const t = el("span", { className: "thumb" + (canPreview(p) ? "" : " noPreview"), title: p }, textThumb(p));
       if (isVisual(p)) requestThumb(t, item);
       return t;
     }));
@@ -2037,7 +2046,7 @@ function askCandidate(name, rows, curAssignee, no, ctx = {}) {
     $("mgThumbs").replaceChildren(...(media.length ? Array.from({ length: 6 }, (_, i) => {
       const item = media[i];
       if (!item) return el("span", { className: "thumb none" });
-      const t = el("span", { className: "thumb", title: item.path }, el("span", { className: "label", textContent: EXT(item.path).toUpperCase() }));
+      const t = el("span", { className: "thumb" + (canPreview(item.path) ? "" : " noPreview"), title: item.path }, textThumb(item.path));
       if (isVisual(item.path)) requestThumb(t, item);
       return t;
     }) : [el("div", { className: "nomedia", textContent: folders.has(name) ? "미디어 파일 없음" : "이 PC의 자료 폴더에 없는 포트폴리오" })]));
@@ -2255,7 +2264,7 @@ $("btnCsv").onclick = () => {
   for (const n of [...ranked, ...unscored]) {
     const s = scoreOf(n), r = record(n);
     lines.push([rankOf.get(n) ?? "", n, s ?? "", gradeOf(s) ?? "", s === null ? "미평가" : "평가", isMissing(n) ? "없음(미디어 누락)" : "있음", r?.assignee ?? "", r?.comment ?? "",
-      r?.scoreBy ?? "", iso(r?.scoreAt), r?.commentBy ?? "", iso(r?.commentAt), r?.tags ?? "", r?.tagsBy ?? "", iso(r?.tagsAt), ...thumbCells(n), r?.cover?.length ? "예" : "아니요", r?.coverBy ?? "", iso(r?.coverAt)]);
+      r?.scoreBy ?? "", iso(r?.scoreAt), r?.commentBy ?? "", iso(r?.commentAt), r?.tags ?? "", r?.tagsBy ?? "", iso(r?.tagsAt), ...thumbCells(n), (isMissing(n) ? coversOf(n) : coversOf(n).filter(p => (folders.get(n) || []).some(f => f.path === p))).length ? "예" : "아니요", r?.coverBy ?? "", iso(r?.coverAt)]);
   }
   download(`pickboard_순위표_${stamp()}.csv`, "﻿" + lines.map(l => l.map(cell).join(",")).join("\r\n"), "text/csv;charset=utf-8");
 };
