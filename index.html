@@ -678,7 +678,7 @@ async function scan() {
     const name = seen.has(raw.normalize("NFC")) ? raw : raw.normalize("NFC");   // 같은 이름이 두 개면(드묾) 원래 이름 유지
     seen.add(name); dirs.push([name, handle]);
   }
-  const next = new Map();
+  const next = new Map(), nextDirs = new Map();
   let fileCount = 0;
   for (let i = 0; i < dirs.length; i++) {
     const [name, handle] = dirs[i];
@@ -690,12 +690,56 @@ async function scan() {
     for (let k = before; k < scanFailed.length; k++) scanFailed[k] = name + "/" + (scanFailed[k] === "(폴더)" ? "" : scanFailed[k]);
     files.sort((a, b) => collator.compare(a.path, b.path));
     files.forEach(f => { f.key = name + "/" + f.path; });
-    next.set(name, files);
+    next.set(name, files); nextDirs.set(name, handle);
   }
   showProgress(dirs.length, dirs.length, `완료 · 포트폴리오 ${dirs.length}개 · 파일 ${fileCount}개`);
-  folders = next;
+  folders = next; dirHandles = nextDirs;
   resetThumbs();
 }
+/* 포트폴리오 하나만 다시 읽기: 카드를 선택할 때, PickBoard 창으로 돌아올 때(선택된 포트폴리오).
+   PPTX를 PDF로 바꿔 저장한 뒤 돌아오면 전체 새로고침 없이 바로 목록에 보인다. 새 포트폴리오 폴더는 전체 새로고침에서만 찾는다 */
+let dirHandles = new Map();   // 포트폴리오 이름 -> 폴더 핸들
+let rescanBusy = false;
+async function rescanOne(name) {
+  const handle = name && dirHandles.get(name);
+  if (!project || !handle || rescanBusy || menuState) return;   // 폴더 없는(빨간) 포트폴리오, 전체 읽기 중에는 하지 않음
+  rescanBusy = true;
+  const snap = folders, proj = project, failBefore = scanFailed.length;
+  try {
+    let gone = false;
+    try { await proj.handle.getDirectoryHandle(handle.name); } catch (e) { gone = e?.name === "NotFoundError"; }
+    const files = [];
+    if (!gone) await walk(handle, "", files, () => {});
+    const failed = scanFailed.length > failBefore;
+    scanFailed.length = failBefore;
+    if (folders !== snap || project !== proj || (!gone && failed)) return;   // 그사이 전체 새로고침·폴더 변경, 또는 일부를 못 읽음 → 그대로 둔다
+    if (gone) {   // 폴더 이름을 바꿨거나 지움 → 평가 기록이 있으면 빨간 '미디어 누락'으로
+      folders.delete(name); dirHandles.delete(name);
+      const old = cards.get(name);
+      if (old) { thumbObserver.unobserve(old); cards.delete(name); }
+      renderAll();
+      say(`${name}: 이 포트폴리오 폴더가 자료 폴더에서 없어졌습니다` + (allNames().includes(name) ? " (평가 기록만 남음 · 미디어 누락)" : "") + ".", true);
+      return;
+    }
+    files.sort((a, b) => collator.compare(a.path, b.path));
+    files.forEach(f => { f.key = name + "/" + f.path; });
+    const before = new Set((folders.get(name) || []).map(f => f.path)), after = new Set(files.map(f => f.path));
+    const added = files.filter(f => !before.has(f.path)).length, removed = [...before].filter(p => !after.has(p)).length;
+    if (!added && !removed) return;
+    folders.set(name, files);
+    rebuildCard(name);
+    if (current === name) {
+      updateMediaNav();
+      if (!files.some(f => f.key === currentFileKey)) {   // 보고 있던 파일이 지워졌으면 첫 파일로
+        const first = detailFiles()[0];
+        if (first) showFile(first); else { currentFileKey = null; updateMediaNav(); clearPreview("파일이 없습니다."); }
+      }
+    }
+    say(`${name}: 파일 목록 갱신` + (added ? ` +${added}개` : "") + (removed ? ` −${removed}개` : ""));
+  } finally { rescanBusy = false; }
+}
+window.addEventListener("focus", () => rescanOne(current));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") rescanOne(current); });
 /* 같은 자료 폴더를 여러 탭에서 열면 서로 저장 내용을 덮어쓰므로, 한 탭에서만 열 수 있게 잠근다 (Web Locks) */
 let heldLock = null;   // { id, release }
 function lockProject(id) {
@@ -1757,6 +1801,7 @@ function select(name, item, keepSelection) {
   for (const [n, c] of cards) c.setAttribute("aria-current", n === name);
   updateSelectionUI();
   if (changed) {
+    rescanOne(name);   // 이 포트폴리오 폴더만 다시 읽어 바뀐 파일이 있으면 반영 (비동기)
     renderDetail();
     const files = detailFiles();
     $("files").replaceChildren(...files.map(fileButton));
