@@ -163,6 +163,9 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #tagDlg{width:min(480px,94vw)}
 #oldDlg{width:min(560px,94vw)}
 #oldDlg p{margin:8px 0}
+#csvDlg{width:min(520px,94vw)}
+#csvDlg p{margin:8px 0}
+#csvDlg .csvWarn{color:var(--danger);font-weight:700}
 #oldList{margin:4px 0 8px;padding-left:20px;max-height:160px;overflow:auto}
 #oldList .sub{color:var(--sub);font-size:12px}
 .oldNote{line-height:1.7}
@@ -303,8 +306,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <span class="hsep"></span>
   <button id="btnClear" class="danger" disabled title="이 브라우저에 저장된 현재 폴더의 평가(점수·코멘트·태그·담당자·대표 썸네일)를 모두 지웁니다. 자료 폴더의 파일은 그대로입니다.">평가 초기화</button>
   <span class="hsep"></span>
-  <button id="btnCsv" class="excel" disabled title="순위표를 엑셀에서 볼 수 있는 CSV 파일로 저장합니다.
-결과 확인용이라 PickBoard로 다시 불러올 수 없습니다. 평가를 보관하거나 옮기려면 [평가 내보내기]를 쓰세요.">📊 엑셀로 저장</button>
+  <button id="btnCsv" class="excel" disabled title="순위표를 엑셀에서 볼 수 있는 결과표(CSV)로 저장합니다. PickBoard로 다시 불러올 수 없습니다.">📊 엑셀로 저장</button>
   <a id="btnManual" class="manualLink" href="PickBoard_manual.html" target="_blank" rel="noopener" title="도움말을 새 창에서 엽니다">📖 도움말</a>
   <input type="file" id="importFile" accept=".json,application/json" hidden>
   <input type="file" id="mergeFile" accept=".json,application/json" hidden>
@@ -387,6 +389,14 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <p><b>이전 평가를 모두 지우고 새로 시작할까요?</b></p>
   <div class="mgNote oldNote">· <b>백업하고 지우기</b> — 위 목록의 평가를 모두(지금 여는 폴더의 예전 평가 포함) 백업 파일(.json)로 내려받은 뒤 지우고, 빈 상태에서 시작합니다. 필요하면 그 폴더를 지정한 뒤 [평가 가져오기]로 되살릴 수 있습니다.<br>· <b>남겨 두기</b> — 아무것도 지우지 않습니다. 지금 여는 폴더에 예전 평가가 있으면 그대로 이어지고, 다른 폴더의 평가와 섞이지 않습니다.</div>
   <div class="dlgBtns"><button id="oldCancel">취소</button><button id="oldKeep">남겨 두기</button><button id="oldDel" class="primary">백업하고 지우기</button></div>
+</dialog>
+
+<dialog id="csvDlg">
+  <h3>📊 엑셀로 저장</h3>
+  <p>순위표를 엑셀에서 볼 수 있는 결과표(CSV)로 저장합니다.</p>
+  <p class="csvWarn">⚠ 이 파일은 PickBoard로 다시 불러올 수 없습니다.</p>
+  <p>평가를 보관하거나, 다른 PC로 옮기거나, 다른 평가자와 합치려면 <b>[평가 내보내기]</b>로 저장하세요.</p>
+  <div class="dlgBtns"><button id="csvCancel">취소</button><button id="csvToExport">평가 내보내기로 저장</button><button id="csvOk" class="primary">엑셀 결과표 저장</button></div>
 </dialog>
 
 <dialog id="tagDlg">
@@ -1880,6 +1890,34 @@ function download(filename, text, type) {
   el("a", { href: url, download: filename }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+/* 저장·열기 창은 지금 작업 중인 자료 폴더에서 열린다. 자료 폴더는 읽기 전용 그대로 두고, 사용자가 창에서 고른 파일만 쓴다.
+   창을 띄울 수 없는 환경이면 예전처럼 다운로드 폴더에 저장한다. 반환: 저장한 파일 이름, 취소하면 null */
+async function saveAs(filename, text, type, description, ext) {
+  if (!window.showSaveFilePicker) { download(filename, text, type); return filename; }
+  let h;
+  try {
+    h = await window.showSaveFilePicker({ suggestedName: filename, startIn: project?.handle || "downloads",
+      types: [{ description, accept: { [type.split(";")[0]]: [ext] } }] });
+  } catch (e) {
+    if (e?.name === "AbortError") return null;
+    download(filename, text, type); return filename;
+  }
+  const w = await h.createWritable();
+  await w.write(new Blob([text], { type }));
+  await w.close();
+  return h.name;
+}
+async function openJson(inputId) {   // 평가 파일 고르기 창도 자료 폴더에서 연다
+  if (!window.showOpenFilePicker) { $(inputId).click(); return null; }
+  try {
+    const [h] = await window.showOpenFilePicker({ startIn: project?.handle || "downloads",
+      types: [{ description: "PickBoard 평가 파일", accept: { "application/json": [".json"] } }] });
+    return await h.getFile();
+  } catch (e) {
+    if (e?.name !== "AbortError") $(inputId).click();
+    return null;
+  }
+}
 const stamp = () => {
   const d = new Date(), p = n => String(n).padStart(2, "0");
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
@@ -1939,24 +1977,23 @@ $("exportDlg").addEventListener("click", e => {
   updateExportCount();
 });
 $("exCancel").onclick = () => $("exportDlg").close();
-$("exOk").onclick = () => {
+$("exOk").onclick = async () => {
   const { names, partial } = exportSelection();
   const candidates = {};
   for (const n of names) putOwn(candidates, n, project.data.candidates[n]);
-  download(`pickboard_${project.name}_${$("evaluator").value.trim() || "평가자없음"}${partial ? "_일부" + names.length + "개" : ""}_${stamp()}.json`,
+  const saved = await saveAs(`pickboard_${project.name}_${$("evaluator").value.trim() || "평가자없음"}${partial ? "_일부" + names.length + "개" : ""}_${stamp()}.json`,
     JSON.stringify({ app: "PickBoard", version: VERSION, folderName: project.name, exportedBy: $("evaluator").value.trim(),
       exportedAt: new Date().toISOString(), partial, format: project.data.format, candidates }, null, 2),
-    "application/json");
+    "application/json", "PickBoard 평가 파일", ".json");
+  if (!saved) return;   // 저장 창에서 취소하면 내보내기 창을 그대로 둔다
   $("exportDlg").close();
-  say(`평가 대상 ${names.length}개의 평가를 내보냈습니다.` + (partial ? " (선택한 담당자·평가자 기준)" : "")
+  say(`평가 대상 ${names.length}개의 평가를 '${saved}'(으)로 내보냈습니다.` + (partial ? " (선택한 담당자·평가자 기준)" : "")
     + " · 공용 PC라면 평가는 이 브라우저에도 남아 있어 다음 사용자가 볼 수 있습니다. 작업을 마쳤으면 [평가 초기화]로 지우세요.");
 };
 
-$("btnImport").onclick = () => $("importFile").click();
-$("importFile").onchange = async () => {
-  const file = $("importFile").files[0];
-  $("importFile").value = "";
-  if (!file) return;
+$("btnImport").onclick = async () => { const f = await openJson("importFile"); if (f) importFrom(f); };
+$("importFile").onchange = () => { const f = $("importFile").files[0]; $("importFile").value = ""; if (f) importFrom(f); };
+async function importFrom(file) {
   try {
     const raw = await readPickBoardFile(file);
     const data = normalize(raw);
@@ -2232,11 +2269,9 @@ function askCandidate(name, rows, curAssignee, no, ctx = {}) {
     d.showModal();
   });
 }
-$("btnMerge").onclick = () => $("mergeFile").click();
-$("mergeFile").onchange = async () => {
-  const file = $("mergeFile").files[0];
-  $("mergeFile").value = "";
-  if (!file) return;
+$("btnMerge").onclick = async () => { const f = await openJson("mergeFile"); if (f) mergeFrom(f); };
+$("mergeFile").onchange = () => { const f = $("mergeFile").files[0]; $("mergeFile").value = ""; if (f) mergeFrom(f); };
+async function mergeFrom(file) {
   try {
     const raw = await readPickBoardFile(file);
     const incoming = normalize(raw);
@@ -2298,7 +2333,10 @@ $("mergeFile").onchange = async () => {
 
 /* CSV: 평가 카드에 실제로 보이는 썸네일 6칸 (직접 지정한 것 + 자동으로 채운 것) */
 const thumbCells = n => { const m = isMissing(n) ? coversOf(n) : mediaOf(folders.get(n) || [], n).map(f => f.path); return Array.from({ length: 6 }, (_, i) => m[i] ?? ""); };
-$("btnCsv").onclick = () => {
+$("btnCsv").onclick = () => $("csvDlg").showModal();   // 결과표는 다시 불러올 수 없으므로 저장 전에 창으로 확실히 알린다
+$("csvCancel").onclick = () => $("csvDlg").close();
+$("csvToExport").onclick = () => { $("csvDlg").close(); $("btnExport").click(); };
+$("csvOk").onclick = async () => {
   const cell = v => {
     let s = String(v ?? "");
     if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;   // 엑셀 수식 실행 방지
@@ -2312,8 +2350,10 @@ $("btnCsv").onclick = () => {
     lines.push([rankOf.get(n) ?? "", n, s ?? "", gradeOf(s) ?? "", s === null ? "미평가" : "평가", isMissing(n) ? "없음(미디어 누락)" : "있음", r?.assignee ?? "", r?.comment ?? "",
       r?.scoreBy ?? "", iso(r?.scoreAt), r?.commentBy ?? "", iso(r?.commentAt), r?.tags ?? "", r?.tagsBy ?? "", iso(r?.tagsAt), ...thumbCells(n), (isMissing(n) ? coversOf(n) : coversOf(n).filter(p => (folders.get(n) || []).some(f => f.path === p))).length ? "예" : "아니요", r?.coverBy ?? "", iso(r?.coverAt)]);
   }
-  download(`pickboard_순위표_${stamp()}.csv`, "﻿" + lines.map(l => l.map(cell).join(",")).join("\r\n"), "text/csv;charset=utf-8");
-  say("엑셀용 순위표(CSV)를 저장했습니다. 결과 확인용이라 PickBoard로 다시 불러올 수 없습니다. 평가를 보관하거나 옮기려면 [평가 내보내기]를 쓰세요.");
+  const saved = await saveAs(`pickboard_순위표_${stamp()}.csv`, "﻿" + lines.map(l => l.map(cell).join(",")).join("\r\n"), "text/csv;charset=utf-8", "엑셀용 순위표 (CSV)", ".csv");
+  if (!saved) return;   // 저장 창에서 취소하면 안내 창을 그대로 둔다
+  $("csvDlg").close();
+  say(`엑셀 결과표를 '${saved}'(으)로 저장했습니다. (PickBoard로 다시 불러올 수 없는 파일입니다)`);
 };
 
 /* ---------- 메뉴 ---------- */
