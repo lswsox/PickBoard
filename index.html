@@ -303,7 +303,8 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <span class="hsep"></span>
   <button id="btnClear" class="danger" disabled title="이 브라우저에 저장된 현재 폴더의 평가(점수·코멘트·태그·담당자·대표 썸네일)를 모두 지웁니다. 자료 폴더의 파일은 그대로입니다.">평가 초기화</button>
   <span class="hsep"></span>
-  <button id="btnCsv" class="excel" disabled title="순위표를 엑셀에서 열 수 있는 CSV 파일로 저장합니다">📊 엑셀로 저장</button>
+  <button id="btnCsv" class="excel" disabled title="순위표를 엑셀에서 볼 수 있는 CSV 파일로 저장합니다.
+결과 확인용이라 PickBoard로 다시 불러올 수 없습니다. 평가를 보관하거나 옮기려면 [평가 내보내기]를 쓰세요.">📊 엑셀로 저장</button>
   <a id="btnManual" class="manualLink" href="PickBoard_manual.html" target="_blank" rel="noopener" title="도움말을 새 창에서 엽니다">📖 도움말</a>
   <input type="file" id="importFile" accept=".json,application/json" hidden>
   <input type="file" id="mergeFile" accept=".json,application/json" hidden>
@@ -2312,6 +2313,7 @@ $("btnCsv").onclick = () => {
       r?.scoreBy ?? "", iso(r?.scoreAt), r?.commentBy ?? "", iso(r?.commentAt), r?.tags ?? "", r?.tagsBy ?? "", iso(r?.tagsAt), ...thumbCells(n), (isMissing(n) ? coversOf(n) : coversOf(n).filter(p => (folders.get(n) || []).some(f => f.path === p))).length ? "예" : "아니요", r?.coverBy ?? "", iso(r?.coverAt)]);
   }
   download(`pickboard_순위표_${stamp()}.csv`, "﻿" + lines.map(l => l.map(cell).join(",")).join("\r\n"), "text/csv;charset=utf-8");
+  say("엑셀용 순위표(CSV)를 저장했습니다. 결과 확인용이라 PickBoard로 다시 불러올 수 없습니다. 평가를 보관하거나 옮기려면 [평가 내보내기]를 쓰세요.");
 };
 
 /* ---------- 메뉴 ---------- */
