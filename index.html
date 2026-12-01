@@ -170,6 +170,8 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #oldDlg{width:min(560px,94vw)}
 #oldDlg p{margin:8px 0}
 #csvDlg{width:min(520px,94vw)}
+#clrDlg{width:min(560px,94vw)}
+#clrDlg p{margin:8px 0}
 #csvDlg p{margin:8px 0}
 #csvDlg .csvWarn{color:var(--danger);font-weight:700}
 #oldList{margin:4px 0 8px;padding-left:20px;max-height:160px;overflow:auto}
@@ -395,6 +397,15 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <p><b>이전 평가를 모두 지우고 새로 시작할까요?</b></p>
   <div class="mgNote oldNote">· <b>백업하고 지우기</b> — 위 목록의 평가를 모두(지금 여는 폴더의 예전 평가 포함) 백업 파일(.json)로 내려받은 뒤 지우고, 빈 상태에서 시작합니다. 필요하면 그 폴더를 지정한 뒤 [평가 가져오기]로 되살릴 수 있습니다.<br>· <b>남겨 두기</b> — 아무것도 지우지 않습니다. 지금 여는 폴더에 예전 평가가 있으면 그대로 이어지고, 다른 폴더의 평가와 섞이지 않습니다.</div>
   <div class="dlgBtns"><button id="oldCancel">취소</button><button id="oldKeep">남겨 두기</button><button id="oldDel" class="primary">백업하고 지우기</button></div>
+</dialog>
+
+<dialog id="clrDlg">
+  <h3>이 브라우저의 평가 모두 지우기</h3>
+  <p>이 브라우저에 아래 자료 폴더의 평가 기록이 남아 있습니다.</p>
+  <ul id="clrList"></ul>
+  <p><b>모두 지울까요? 되돌릴 수 없습니다.</b> 자료 폴더의 파일은 지우지 않습니다.</p>
+  <div class="mgNote">· <b>백업하고 지우기</b> — 폴더마다 백업 파일(.json)을 다운로드 폴더에 내려받은 뒤 지웁니다. 나중에 그 폴더를 열고 [평가 가져오기]로 되살릴 수 있습니다.<br>· <b>백업 없이 지우기</b> — 공용 PC처럼 평가 파일을 남기면 안 될 때 씁니다.</div>
+  <div class="dlgBtns"><button id="clrCancel">취소</button><button id="clrNoBak" class="danger">백업 없이 지우기</button><button id="clrBak" class="primary">백업하고 지우기</button></div>
 </dialog>
 
 <dialog id="csvDlg">
@@ -849,6 +860,7 @@ async function openFolder(handle) {
   await save();
   for (const id of ["btnRefresh", "btnExport", "btnImport", "btnMerge", "btnCsv", "btnClear", "btnFilter", "btnFilterAsg", "btnFilterTag"]) $(id).disabled = false;
   $("btnRecent").hidden = true;
+  $("btnClear").title = "이 브라우저에 저장된 현재 폴더의 평가(점수·코멘트·태그·담당자·대표 썸네일)를 모두 지웁니다. 자료 폴더의 파일은 그대로입니다.";
   updateNudge();
   say(folders.size ? `자료 폴더를 열었습니다.` + scanFailNote() + oldNote : `'${handle.name}' 폴더에 하위 폴더가 없습니다. 평가 대상 폴더들이 들어 있는 루트 폴더를 선택하세요.`, !folders.size || scanFailed.length > 0);
   renderAll();
@@ -2393,10 +2405,58 @@ $("btnRefresh").onclick = async () => {
   finally { setBusy(false); }
 };
 $("btnClear").onclick = async () => {
+  if (!project) return clearAllEvaluations();   // 폴더를 열기 전: 이 브라우저에 남은 평가를 모두 지운다
   if (!confirm(`평가 초기화\n\n'${project.name}' 폴더에 대해 이 브라우저에 저장된 평가(점수·코멘트·태그·담당자·대표 썸네일)를 모두 지웁니다. 되돌릴 수 없습니다.\n자료 폴더의 이미지·영상 등 파일은 지우지 않습니다.\n\n필요하면 먼저 [평가 내보내기]로 백업하세요. 계속할까요?`)) return;
   await tx("readwrite", s => s.delete(project.id));
   location.reload();
 };
+
+/* 폴더를 열기 전의 [평가 초기화]: 이 브라우저에 남은 모든 자료 폴더의 평가를 지운다 (공용 PC 정리 등) */
+async function evaluatedProjects() {
+  let busy = new Set();   // 다른 탭에서 열려 있는 폴더는 지우지 않는다
+  try { busy = new Set((await navigator.locks.query()).held.map(l => l.name)); } catch {}
+  const all = await tx("readonly", s => s.getAll()), list = [], skipped = [];
+  for (const p of all) {
+    const recs = Object.values(normalize(p.data).candidates).filter(hasData);
+    if (busy.has("pickboard:" + p.id)) { if (recs.length) skipped.push(p.name); continue; }
+    list.push({ p, count: recs.length, scored: recs.filter(r => Number.isFinite(r.score)).length });
+  }
+  return { all, list, skipped };
+}
+async function clearAllEvaluations() {
+  const { list, skipped } = await evaluatedProjects();
+  const withData = list.filter(o => o.count);
+  if (!withData.length) {
+    for (const o of list) await tx("readwrite", s => s.delete(o.p.id));   // 기록 없는 폴더 정보만 남아 있으면 조용히 정리
+    return say("이 브라우저에 남은 평가가 없습니다." + (skipped.length ? ` (다른 탭에서 열려 있는 ${skipped.join(", ")} 제외)` : ""));
+  }
+  $("clrList").replaceChildren(...withData.map(o => el("li", {}, el("b", { textContent: o.p.name }),
+    el("span", { className: "sub", textContent: ` — 평가 기록 ${o.count}개(점수 ${o.scored}개)` }))),
+    ...skipped.map(n => el("li", { className: "sub", textContent: `${n} — 다른 탭에서 열려 있어 지우지 않음` })));
+  const d = $("clrDlg");
+  const choice = await new Promise(resolve => {
+    $("clrBak").onclick = () => resolve("backup");
+    $("clrNoBak").onclick = () => resolve("nobackup");
+    $("clrCancel").onclick = () => resolve("cancel");
+    d.oncancel = e => { e.preventDefault(); resolve("cancel"); };
+    d.showModal();
+    $("clrCancel").focus();
+  });
+  d.close();
+  if (choice === "cancel") return;
+  for (const o of list) {
+    if (choice === "backup" && o.count) {
+      const data = normalize(o.p.data);
+      download(`pickboard_백업_${o.p.name}_${stamp()}.json`,
+        JSON.stringify({ app: "PickBoard", version: VERSION, folderName: o.p.name, exportedBy: $("evaluator").value.trim(),
+          exportedAt: new Date().toISOString(), partial: false, backup: true, format: data.format, candidates: data.candidates }, null, 2),
+        "application/json");
+    }
+    await tx("readwrite", s => s.delete(o.p.id));
+    try { localStorage.removeItem("pickboard.lastViewed." + o.p.id); } catch {}
+  }
+  location.reload();
+}
 
 try { $("evaluator").value = localStorage.getItem("pickboard.evaluator") || ""; } catch {}
 /* 평가자 이름이 없으면 점수·코멘트·드래그·담당 지정을 잠근다 */
@@ -2476,6 +2536,10 @@ looksPrivate().then(p => { if (p) $("privWarn").hidden = false; });
   if (recent) {
     $("btnRecent").hidden = false;
     $("btnRecent").textContent = `최근 폴더 다시 열기 (${recent.name})`;
+  }
+  if (all.some(p => Object.values(normalize(p.data).candidates).some(hasData))) {   // 폴더를 열기 전에도 남은 평가를 지울 수 있게
+    $("btnClear").disabled = false;
+    $("btnClear").title = "이 브라우저에 남아 있는 모든 자료 폴더의 평가를 지웁니다. 자료 폴더의 파일은 지우지 않습니다.";
   }
   updateNudge();
 })().catch(e => say("저장소를 열 수 없습니다: " + e.message, true));
