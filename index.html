@@ -180,10 +180,14 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #files:empty{display:none}
 #files button{padding:2px 8px;font-size:12px}
 #files button[aria-current="true"]{border-color:var(--accent);color:var(--accent)}
+#files button.noPreview{background:#fff3bf;border-color:#e6c200;color:#4d3b00}
+#files button.noPreview:hover{background:#ffe98a}
+#files button.noPreview[aria-current="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:#4d3b00}
 #files button.readFail,.thumb.readFail{border-color:#f59e0b;color:#b45309;background:#fff7e6}
 #files button.readFail::before{content:"⚠ "}
 #preview .empty{white-space:pre-line}
-#preview .cannot{white-space:normal;text-align:center;line-height:1.7}
+#preview .cannot{white-space:normal;text-align:center;line-height:1.7;background:#fff3bf;border:1px solid #e6c200;border-radius:10px;padding:16px 22px;margin:16px;color:#4d3b00;font-size:14px}
+#preview .cannot b::before{content:"⚠ "}
 #files button.isCover{background:var(--cover);border-color:var(--cover);color:#fff}
 #files button.isCover[aria-current="true"]{box-shadow:0 0 0 2px #1f2328}
 #preview{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;position:relative}
@@ -798,6 +802,14 @@ const MIME = {
   mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg"
 };
 const isVisual = p => IMAGE.has(EXT(p)) || VIDEO.has(EXT(p));
+const TEXT_EXT = ["txt", "md", "csv", "json", "url"];
+const canPreview = p => !!MIME[EXT(p)] || TEXT_EXT.includes(EXT(p));   // 브라우저에서 미리 볼 수 있는 형식
+const noPreviewSet = new Set();   // 형식은 맞지만 열어 보니 재생·표시가 안 된 파일 (HEVC 영상 등)
+const NO_PREVIEW_TIP = "브라우저에서 미리 볼 수 없는 파일입니다. 눌러서 내려받은 뒤 해당 프로그램으로 여세요.";
+function markNoPreview(key) {
+  noPreviewSet.add(key);
+  for (const b of $("files").children) if (b.dataset.key === key) { b.classList.add("noPreview"); if (!b.classList.contains("readFail")) b.title = NO_PREVIEW_TIP; }
+}
 /* 순위표 썸네일 6칸: 지정한 대표 썸네일(왼쪽부터 지정 순서) → 남은 칸은 이미지·영상 → PDF 순으로 채움 */
 const coversOf = name => (name && project && Array.isArray(record(name)?.cover)) ? record(name).cover : [];
 /* 파일 순서: 대표 썸네일(지정 순서) → 이미지·영상 → PDF → 그 밖의 파일 (각각 파일 이름순).
@@ -820,6 +832,7 @@ const detailFiles = () => current ? orderedFiles(folders.get(current) || [], cur
 function fileButton(f) {
   const b = el("button", { textContent: f.path, onclick: () => showFile(f) });
   b.dataset.key = f.key;
+  if (!canPreview(f.path) || noPreviewSet.has(f.key)) { b.classList.add("noPreview"); b.title = NO_PREVIEW_TIP; }   // 노란 바탕
   if (readFailed.has(f.key)) { b.classList.add("readFail"); b.title = "읽기 실패 — " + READ_FAIL_HELP; }
   return b;
 }
@@ -1674,7 +1687,7 @@ async function showFile(item) {
     catch (e) { if (seq === previewSeq) clearPreview(`파일을 읽지 못했습니다: ${item.path}\n${READ_FAIL_HELP}`); return; }
     const ext = EXT(item.path);
     let node, url = null;
-    if (["txt", "md", "csv", "json", "url"].includes(ext)) {
+    if (TEXT_EXT.includes(ext)) {
       const text = await file.slice(0, 200000).text();
       node = el("pre", { textContent: text });
       const link = ext === "url" && text.match(/^URL=(https?:\/\/\S+)/mi);
@@ -1694,6 +1707,7 @@ async function showFile(item) {
       else node = cannot(`이 형식(.${ext})은 브라우저에서 미리 볼 수 없습니다.`);
       if (/^(img|video|audio)$/.test(node.tagName.toLowerCase())) node.addEventListener("error", () => {   // 형식은 맞지만 브라우저가 열지 못하는 경우 (HEVC 영상, 손상된 이미지 등)
         node.dataset.failed = "1";
+        markNoPreview(item.key);
         if (seq === previewSeq) $("preview").replaceChildren(cannot(node.tagName === "IMG" ? "이 이미지는 브라우저에서 표시할 수 없습니다 (손상되었거나 지원하지 않는 형식)." : "이 영상·음성은 브라우저에서 재생할 수 없는 형식(코덱)입니다."));
       }, { once: true });
     }
