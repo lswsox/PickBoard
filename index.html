@@ -173,6 +173,14 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .nomedia{height:var(--thumb);margin:8px 0 6px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);border-radius:4px;color:var(--sub);font-size:12px}
 .ccomment{display:block;width:100%;height:calc(1.5em * 2 + 10px);resize:none;overflow-y:auto;font:inherit;line-height:1.5;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:#fff;color:var(--text)}
 .ccomment:focus{outline:2px solid var(--accent);outline-offset:-1px}
+/* 코멘트 칸 앞의 태그 칩: 보여주기만 하고, 누르면 태그 관리 창. 코멘트 첫 줄은 마지막 칩 뒤부터 시작 */
+.cwrap{position:relative}
+.cchipsClip{position:absolute;inset:1px;overflow:hidden;pointer-events:none;border-radius:5px;z-index:1}
+.cchips{position:absolute;left:6px;right:6px;top:4px;display:flex;flex-wrap:wrap;column-gap:3px}
+.cchip{pointer-events:auto;cursor:pointer;font-size:11px;line-height:15px;height:17px;box-sizing:border-box;padding:0 6px;border-radius:10px;background:#ffe066;color:#000;border:1px solid #e0b800;font-weight:600;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.cchip:hover{background:#ffd43b}
+/* 점수·가감점 칸의 스피너(▲▼)를 항상 보이게: 안 보이는 버튼을 잘못 누르지 않도록 */
+.scorebox input[type=number]::-webkit-inner-spin-button,.scorebox input[type=number]::-webkit-outer-spin-button{opacity:1}
 .thumb .star{position:absolute;left:2px;top:1px;color:#ffd43b;text-shadow:0 0 3px #000;font-size:13px}
 .divider{width:var(--cardw);margin:14px 0 8px;padding-top:8px;border-top:2px dashed var(--line);color:var(--sub);font-weight:bold}
 #board .empty{width:var(--cardw);text-align:left;padding:8px 4px}
@@ -1195,9 +1203,14 @@ function buildCard(name) {
     clearTimeout(listTimer); listTimer = setTimeout(renderList, 400);
     save();
   };
+  const chips = el("div", { className: "cchips" });
+  const cwrap = el("div", { className: "cwrap" }, comment, el("div", { className: "cchipsClip" }, chips));
+  comment.addEventListener("scroll", () => { chips.style.transform = `translateY(${-comment.scrollTop}px)`; });
+  chipObserver.observe(cwrap);
   const rankTile = el("div", { className: "rankTile", title: "순위 · 등급 · 합계(점수 + 가감점)" }, rank, el("div", { className: "tg" }, grade, total));
-  card.append(el("div", { className: "ctop" }, handle, box, cname), el("div", { className: "cmid" }, rankTile, thumbs), comment);
-  card.refs = { rank, input, comment, grade, bonusInput, total };
+  card.append(el("div", { className: "ctop" }, handle, box, cname), el("div", { className: "cmid" }, rankTile, thumbs), cwrap);
+  card.refs = { rank, input, comment, grade, bonusInput, total, chips, tagSig: null };
+  cwrap.card = card;
   card.addEventListener("click", e => {   // 카드의 빈 곳(빈 썸네일 칸, 순위·등급, 여백 등)을 눌러도 선택
     if (e.target.closest("button, input, textarea, a, .handle")) return;
     if (current !== name) select(name);
@@ -1214,6 +1227,22 @@ function buildCard(name) {
   thumbObserver.observe(card);
   return card;
 }
+/* 태그 칩 배치: 칩 줄 수와 마지막 칩의 끝 위치에 맞춰 코멘트 첫 줄을 들여 쓴다 */
+function layoutChips(card) {
+  const { comment, chips } = card.refs;
+  if (!comment.clientWidth) return;   // 아직 화면에 배치되지 않음 (배치되면 chipObserver가 다시 부른다)
+  const L = parseFloat(getComputedStyle(comment).lineHeight) || 19.5;
+  const list = chips.children;
+  if (!list.length) { comment.style.textIndent = ""; comment.style.paddingTop = ""; return; }
+  const h = list[0].offsetHeight;
+  chips.style.rowGap = Math.max(0, L - h) + "px";
+  chips.style.top = (4 + (L - h) / 2) + "px";
+  const last = list[list.length - 1], rows = Math.round(last.offsetTop / L) + 1;
+  const end = last.offsetLeft + last.offsetWidth + 4, room = chips.clientWidth - end;
+  if (room < 40) { comment.style.textIndent = ""; comment.style.paddingTop = (4 + rows * L) + "px"; }   // 남은 자리가 좁으면 코멘트는 다음 줄부터
+  else { comment.style.textIndent = end + "px"; comment.style.paddingTop = (4 + (rows - 1) * L) + "px"; }
+}
+const chipObserver = new ResizeObserver(entries => { for (const e of entries) if (e.target.card) layoutChips(e.target.card); });
 function updateCard(card, name, rank) {
   const { rank: r, input, comment, grade, bonusInput, total } = card.refs;
   const g = gradeOf(totalOf(name));
@@ -1232,6 +1261,15 @@ function updateCard(card, name, rank) {
   total.textContent = totalOf(name) === null ? "" : fmt(totalOf(name));
   if (document.activeElement !== comment) comment.value = record(name)?.comment || "";
   comment.title = metaTitle(name);
+  const tags = tagsOf(name), sig = tags.join("\u0001");
+  if (card.refs.tagSig !== sig) {
+    card.refs.tagSig = sig;
+    const tip = "클릭하면 태그 관리" + (Number.isFinite(record(name)?.tagsAt) ? `\n${record(name).tagsBy || "평가자 기록 없음"} · ${when(record(name).tagsAt)}` : "");
+    card.refs.chips.replaceChildren(...tags.map(t => el("span", { className: "cchip", textContent: t, title: t + "\n" + tip,
+      onmousedown: e => e.preventDefault(),
+      onclick: e => { e.stopPropagation(); if (current !== name) select(name); openTagDlg(); } })));
+    layoutChips(card);
+  }
   card.setAttribute("aria-current", name === current);
   card.classList.toggle("unscored", scoreOf(name) === null);   // 미평가 카드는 회색
   markViewing(card, name);
@@ -1617,8 +1655,10 @@ function reveal(name) {
   const card = cards.get(name);
   if (!card) return;
   const sc = $("boardScroll"), top = card.offsetTop, bottom = top + card.offsetHeight;   // 세로로만 스크롤
-  if (top < sc.scrollTop) sc.scrollTo({ top: top - 8, behavior: "smooth" });
-  else if (bottom > sc.scrollTop + sc.clientHeight) sc.scrollTo({ top: bottom - sc.clientHeight + 8, behavior: "smooth" });
+  const to = top < sc.scrollTop ? top - 8 : bottom > sc.scrollTop + sc.clientHeight ? bottom - sc.clientHeight + 8 : null;
+  if (to === null) return;
+  // 가까우면 부드럽게, 한 화면보다 멀면 기다리지 않도록 바로 이동 (리스트는 이름순, 순위표는 점수순이라 멀리 뛰는 일이 잦다)
+  sc.scrollTo({ top: to, behavior: Math.abs(to - sc.scrollTop) > sc.clientHeight ? "instant" : "smooth" });
 }
 /* 순위가 바뀌면 카드가 새 자리로 옮겨 가는 모습을 짧게 보여 준다 (이전 위치 → 새 위치) */
 function cardPositions() {
