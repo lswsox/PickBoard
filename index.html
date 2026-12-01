@@ -1126,7 +1126,7 @@ const thumbObserver = new IntersectionObserver(entries => {
 
 /* ---------- 2열: 순위표 ---------- */
 function scoreBox(name, keepInput) {
-  const input = el("input", { type: "number", min: 0, max: 100, step: "any", placeholder: "–", ariaLabel: name + " 점수" });
+  const input = el("input", { type: "number", min: 0, max: 100, step: "any", placeholder: "–", ariaLabel: name + " 점수", title: "기본 점수 (0~100). 숫자를 쓰고 Enter\n단축키(선택한 카드, 입력 칸 밖에서): 키패드 + 또는 = 키는 1점 올리기, 키패드 − 또는 - 키는 1점 내리기" });
   input.onchange = () => {
     const v = input.value.trim() === "" ? null : input.valueAsNumber;
     if (v !== scoreOf(name)) setScore(name, Number.isNaN(v) ? null : v);
@@ -1861,7 +1861,7 @@ document.addEventListener("fullscreenchange", () => {
 });
 $("btnPrevMedia").onclick = () => stepMedia(-1);
 $("btnNextMedia").onclick = () => stepMedia(+1);
-/* ↑ ↓: 마지막으로 클릭한 창(평가 리스트 또는 순위표)의 순서대로 이전·다음 평가 대상 선택 */
+/* ↑ ↓: 마지막으로 클릭한 창(평가 리스트 또는 순위표)의 순서대로 이전·다음 평가 대상 선택. Shift+↑ 맨 위, Shift+↓ 맨 아래 */
 let activePane = "list";
 function setActivePane(p) {
   activePane = p;
@@ -1881,7 +1881,7 @@ function scrollRowIntoView(name) {
 }
 document.addEventListener("keydown", e => {
   if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !project) return;
+  if (e.altKey || e.ctrlKey || e.metaKey || !project) return;
   const t = document.activeElement;
   if (t && (t.matches("input, textarea, select, video, audio, [contenteditable]") || t.closest("dialog"))) return;
   if (!$("filterPop").hidden) return;
@@ -1891,11 +1891,23 @@ document.addEventListener("keydown", e => {
   if (!order.length) return;
   e.preventDefault();
   const i = order.indexOf(current);
-  const next = i < 0 ? order[0] : order[Math.min(order.length - 1, Math.max(0, i + (e.key === "ArrowUp" ? -1 : 1)))];
+  const next = e.shiftKey ? order[e.key === "ArrowUp" ? 0 : order.length - 1]
+    : i < 0 ? order[0] : order[Math.min(order.length - 1, Math.max(0, i + (e.key === "ArrowUp" ? -1 : 1)))];
   if (next === current) return;
   select(next);
   reveal(next);
   scrollRowIntoView(next);
+});
+/* 선택한 평가 대상의 기본 점수 ±1: 키패드 + −, 또는 Backspace 옆의 = (+1)  - (−1). 미평가는 50점에서 시작 */
+const STEP_KEYS = { NumpadAdd: 1, Equal: 1, NumpadSubtract: -1, Minus: -1 };
+document.addEventListener("keydown", e => {
+  const d = STEP_KEYS[e.code];
+  if (!d || e.altKey || e.ctrlKey || e.metaKey || !project || !current) return;   // Ctrl+= / Ctrl+- 는 브라우저 확대·축소
+  const t = document.activeElement;
+  if (t && (t.matches("input, textarea, select, [contenteditable]") || t.closest("dialog"))) return;
+  if (!$("filterPop").hidden) return;
+  e.preventDefault();
+  stepScore(current, d);
 });
 document.addEventListener("keydown", e => {   // Ctrl+Z: 되돌리기 (글 입력 칸에서는 브라우저의 글자 되돌리기)
   if (e.code !== "KeyZ" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !project) return;
