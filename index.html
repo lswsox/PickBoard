@@ -963,7 +963,7 @@ function buildCard(name) {
         const ext = EXT(item.path);
         const t = el("button", { className: "thumb" + (canPreview(item.path) ? "" : " noPreview"), title: item.path, onclick: () => select(name, item) }, textThumb(item.path));
         if (VIDEO.has(ext)) t.append(el("span", { className: "play", textContent: "▶" }));
-        if (covers.includes(item.path)) { t.append(el("span", { className: "star", textContent: "★" })); t.title = "대표 썸네일 · " + item.path; }
+        if (covers.includes(item.path)) t.title = "대표 썸네일 · " + item.path;   // 대표 썸네일이 있으면 카드에는 대표 썸네일만 보이므로 별 표시는 하지 않는다
         t.dataset.i = i;
         t.dataset.key = item.key;
         return t;
