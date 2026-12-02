@@ -179,6 +179,10 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .cchips{position:absolute;left:6px;right:6px;top:4px;display:flex;flex-wrap:wrap;column-gap:3px}
 .cchip{pointer-events:auto;cursor:pointer;font-size:11px;line-height:15px;height:17px;box-sizing:border-box;padding:0 6px;border-radius:10px;background:#ffe066;color:#000;border:1px solid #e0b800;font-weight:600;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .cchip:hover{background:#ffd43b}
+.cchip.cadd{background:#fff;border:1px dashed #adb5bd;color:var(--sub);font-weight:700;padding:0 5px}
+.cchip.cadd:hover{background:#f1f3f5;color:var(--text)}
+/* 카드에서 새 태그 바로 붙이기 */
+#tagQuick{position:fixed;z-index:60;width:200px;font:inherit;font-size:12.5px;padding:3px 6px;border:2px solid var(--accent);border-radius:6px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 /* 점수·가감점 칸의 스피너(▲▼)를 항상 보이게: 안 보이는 버튼을 잘못 누르지 않도록 */
 .scorebox input[type=number]::-webkit-inner-spin-button,.scorebox input[type=number]::-webkit-outer-spin-button{opacity:1}
 .thumb .star{position:absolute;left:2px;top:1px;color:#ffd43b;text-shadow:0 0 3px #000;font-size:13px}
@@ -1267,7 +1271,10 @@ function updateCard(card, name, rank) {
     const tip = "클릭하면 태그 관리" + (Number.isFinite(record(name)?.tagsAt) ? `\n${record(name).tagsBy || "평가자 기록 없음"} · ${when(record(name).tagsAt)}` : "");
     card.refs.chips.replaceChildren(...tags.map(t => el("span", { className: "cchip", textContent: t, title: t + "\n" + tip,
       onmousedown: e => e.preventDefault(),
-      onclick: e => { e.stopPropagation(); if (current !== name) select(name); openTagDlg(); } })));
+      onclick: e => { e.stopPropagation(); if (current !== name) select(name); openTagDlg(); } })),
+      el("span", { className: "cchip cadd", textContent: "+", title: "새 태그 붙이기 (기존 태그는 자동 완성, 쉼표로 여러 개)",
+        onmousedown: e => e.preventDefault(),
+        onclick: e => { e.stopPropagation(); openTagQuick(name, e.currentTarget); } }));
     layoutChips(card);
   }
   card.setAttribute("aria-current", name === current);
@@ -1784,7 +1791,36 @@ function tagSave() {
   const name = current, who = requireEvaluator();
   $("tagDlg").close();
   if (!name || !who) return;
-  const next = joinTags(tagDraft);
+  applyTags(name, tagDraft, who);
+}
+/* 카드의 [+] 칩: 그 자리에 작은 입력 칸을 띄워 새 태그를 바로 붙인다 (Enter 붙이기, Esc 닫기) */
+function openTagQuick(name, anchor) {
+  if (current !== name) select(name);
+  if (!requireEvaluator()) return;
+  closeTagQuick();
+  $("tagNames").replaceChildren(...allTags().map(([t]) => el("option", { value: t })));
+  const box = anchor.getBoundingClientRect();
+  const inp = el("input", { id: "tagQuick", maxLength: 200, autocomplete: "off", placeholder: "새 태그 입력 후 Enter", ariaLabel: name + " 새 태그" });
+  inp.setAttribute("list", "tagNames");   // list는 속성으로만 지정할 수 있다
+  inp.style.left = Math.min(box.left, innerWidth - 210) + "px";
+  inp.style.top = Math.min(box.bottom + 4, innerHeight - 36) + "px";
+  inp.onkeydown = e => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeTagQuick(); }
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      const add = parseTags(inp.value), who = requireEvaluator();
+      closeTagQuick();
+      if (add.length && who) applyTags(name, [...new Set([...tagsOf(name), ...add])], who);
+    }
+  };
+  inp.onblur = () => setTimeout(closeTagQuick, 0);   // 다른 곳을 누르면 붙이지 않고 닫는다
+  document.body.append(inp);
+  inp.focus();
+}
+function closeTagQuick() { $("tagQuick")?.remove(); }
+document.addEventListener("scroll", () => closeTagQuick(), true);   // 스크롤하면 입력 칸이 카드에서 떨어지므로 닫는다
+function applyTags(name, list, who) {
+  const next = joinTags(list);
   if (next === joinTags(tagsOf(name))) return;   // 바뀐 것이 없으면 기록하지 않음
   pushUndo(`${name} 태그`);
   const r = ensureRecord(name);
