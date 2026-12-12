@@ -119,6 +119,10 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .card[aria-current="true"]{background:#a4b2cd;border-color:#5a6b9b;box-shadow:0 0 0 3px #5a6b9b}
 .card[aria-current="true"] .cname,.card[aria-current="true"] .crank{color:#0b1f4d}
 .card.dragging{opacity:.4}
+/* 같은 점수(합계) 묶음 띠: 평가 카드 바깥에서 동점 카드들을 하나로 감싼다 */
+#board>.card{position:relative;z-index:1}
+#tieBands{position:absolute;inset:0;pointer-events:none;z-index:0}
+.tieBand{position:absolute;left:1px;border-radius:11px;border-left:5px solid var(--tc);background:color-mix(in srgb,var(--tc) 16%,transparent)}
 .card.moving{position:relative;z-index:2;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .ctop{display:flex;align-items:center;gap:8px;min-width:0}
 .handle{cursor:grab;color:var(--sub);font-size:18px;line-height:1;padding:2px 4px;user-select:none}
@@ -1365,8 +1369,35 @@ function renderBoard() {
   }
   if (!showR && !showU) nodes.push(el("div", { className: "empty", textContent: "평가 / 미평가 중 하나 이상을 체크하세요." }));
   nodes.push(line);
-  $("board").replaceChildren(...nodes);
+  $("board").replaceChildren(el("div", { id: "tieBands" }), ...nodes);
+  layoutTieBands();
 }
+/* 동점 묶음 띠: 화면에 보이는 평가 카드 중 합계가 같은 연속 카드를 하나의 띠로 감싼다 (묶음마다 색을 바꿈) */
+const TIE_COLORS = ["#f59e0b", "#10b981", "#8b5cf6", "#ef4444", "#0ea5e9"];
+function layoutTieBands() {
+  const box = $("tieBands");
+  if (!box) return;
+  const list = [...$("board").children].filter(c => c.classList.contains("card") && !c.classList.contains("unscored"));
+  const bands = [];
+  let i = 0, g = 0;
+  while (i < list.length) {
+    const t = totalOf(list[i].dataset.name);
+    let j = i;
+    while (j + 1 < list.length && totalOf(list[j + 1].dataset.name) === t) j++;
+    if (j > i) {
+      const a = list[i], b = list[j];
+      const band = el("div", { className: "tieBand", title: `${fmt(t)}점 동점 ${j - i + 1}개` });
+      band.style.setProperty("--tc", TIE_COLORS[g++ % TIE_COLORS.length]);
+      band.style.top = (a.offsetTop - 3) + "px";
+      band.style.height = (b.offsetTop + b.offsetHeight - a.offsetTop + 6) + "px";
+      band.style.width = (a.offsetLeft + a.offsetWidth + 5) + "px";
+      bands.push(band);
+    }
+    i = j + 1;
+  }
+  box.replaceChildren(...bands);
+}
+new ResizeObserver(() => layoutTieBands()).observe($("board"));
 
 /* 드래그: 순위가 매겨진 카드들 사이 어디에 놓을지 계산 */
 let dragName = null;
