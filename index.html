@@ -406,6 +406,13 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
 #mgThumbs .thumb{width:90px;height:90px}
 #mgThumbs .nomedia{height:90px;margin:0;padding:0 16px;display:flex;align-items:center}
 .mgNote{color:var(--sub);font-size:12px}
+#propBody table{width:100%;border-collapse:collapse;font-size:13px}
+#propBody th{text-align:left;color:var(--sub);font-weight:600;white-space:nowrap;padding:3px 12px 3px 0;vertical-align:top;width:1%}
+#propBody td{padding:3px 0;word-break:break-all}
+#propBody h4{margin:12px 0 4px;font-size:13px}
+#propBody .none{color:var(--sub);font-size:13px}
+#propBody pre{margin:0;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;background:#f6f8fa;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px}
+.propNote{margin:12px 0 0;font-size:12px;color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:6px 9px}
 .dlgBtns{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:12px}
 @media (max-width:900px){body{height:auto}main{grid-template-columns:1fr}.split{display:none}section{min-height:320px;margin-bottom:8px}#previewWrap{flex:none}#preview{height:60vh;flex:none}}
 </style>
@@ -495,6 +502,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
       <button id="btnGray" title="미리보기를 흑백으로 봅니다 (명도 대비 확인용, 사람 눈의 밝기 감도를 반영한 휘도 기준). 다시 누르면 컬러로">◐ 흑백</button>
       <button id="btnPixel" title="픽셀 아트 등 도트 작업물을 도트 단위로 살펴볼 때 씁니다.&#10;원본보다 크게 볼 때 픽셀을 뭉개지 않고 그대로 보여 줍니다.">▣ 픽셀</button>
       <button id="btnDesc" class="on" title="파일 설명 칸 열기·닫기 (모든 평가 대상에 공통)">✎ 파일 설명</button>
+      <button id="btnProps" title="지금 보고 있는 파일의 속성 (크기·날짜·EXIF 촬영 정보·AI 생성 정보)">ⓘ 속성</button>
       <span id="mediaName"></span><span id="mediaRes" title="원본 해상도 (가로×세로 픽셀)"></span>
       <button id="btnGallery" title="이 평가 대상의 대표 썸네일만 타일로 모아 봅니다 (지정하지 않았으면 카드에 보이는 처음 5개). 타일을 누르면 그 파일을 엽니다">▦ 대표 썸네일 모아보기</button>
       <button id="btnCover" title="지금 보고 있는 이미지·영상을 순위표의 첫 번째 썸네일로 지정">☆ 대표 썸네일로 지정</button>
@@ -542,6 +550,13 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
 </dialog>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lumaGray" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0 0 0 1 0"/></filter></svg>
+
+<dialog id="propDlg">
+  <h3>ⓘ 파일 속성</h3>
+  <div id="propBody"></div>
+  <p class="propNote">⚠ EXIF 촬영 정보와 AI 생성 정보는 파일 안에 적힌 값이라 쉽게 지우거나 고칠 수 있습니다. 참고로만 보세요. 정보가 없다고 해서 그런 사실이 없었다는 뜻도 아닙니다.</p>
+  <div class="dlgBtns"><button id="propClose" class="primary">닫기</button></div>
+</dialog>
 
 <dialog id="offDlg">
   <h3>⬇ 오프라인 PickBoard</h3>
@@ -1994,6 +2009,143 @@ function setDescOpen(on) {
 $("btnDesc").classList.toggle("on", descOpen);
 $("btnDesc").onclick = () => { $("btnDesc").blur(); setDescOpen(!descOpen); };
 $("descClose").onclick = () => setDescOpen(false);
+/* ---------- 파일 속성: 기본 정보 + EXIF(촬영 정보·GPS) + AI 생성 정보 ----------
+   외부 라이브러리 없이 필요한 항목만 읽는다. 값은 파일 안에 적힌 그대로이며 쉽게 지우거나 고칠 수 있다 */
+const fmtBytes = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : n < 1073741824 ? (n / 1048576).toFixed(1) + " MB" : (n / 1073741824).toFixed(2) + " GB";
+const fmtDur = t => { if (!Number.isFinite(t)) return ""; t = Math.round(t); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); };
+/* TIFF 구조(EXIF 본체) 읽기: IFD0 → Exif IFD → GPS IFD */
+function parseTiff(dv, base) {
+  const le = dv.getUint16(base) === 0x4949, u16 = o => dv.getUint16(base + o, le), u32 = o => dv.getUint32(base + o, le), s32 = o => dv.getInt32(base + o, le);
+  const SIZE = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+  const readIfd = off => {
+    const out = {};
+    if (off + 2 > dv.byteLength - base) return out;
+    const n = u16(off);
+    for (let i = 0; i < n; i++) {
+      const e = off + 2 + i * 12;
+      if (base + e + 12 > dv.byteLength) break;
+      const tag = u16(e), type = u16(e + 2), cnt = u32(e + 4), sz = (SIZE[type] || 1) * cnt;
+      const vo = sz <= 4 ? e + 8 : u32(e + 8);
+      if (base + vo + sz > dv.byteLength) continue;
+      let v;
+      if (type === 2) v = new TextDecoder().decode(new Uint8Array(dv.buffer, dv.byteOffset + base + vo, cnt)).replace(/\0+$/, "").trim();
+      else if (type === 3) v = cnt === 1 ? u16(vo) : Array.from({ length: cnt }, (_, k) => u16(vo + k * 2));
+      else if (type === 4) v = cnt === 1 ? u32(vo) : Array.from({ length: cnt }, (_, k) => u32(vo + k * 4));
+      else if (type === 9) v = s32(vo);
+      else if (type === 5 || type === 10) { const r = k => { const a = type === 5 ? u32(vo + k * 8) : s32(vo + k * 8), b = type === 5 ? u32(vo + k * 8 + 4) : s32(vo + k * 8 + 4); return b ? a / b : 0; }; v = cnt === 1 ? r(0) : Array.from({ length: cnt }, (_, k) => r(k)); }
+      else if (type === 7 || type === 1) v = new Uint8Array(dv.buffer, dv.byteOffset + base + vo, Math.min(cnt, 65536));
+      out[tag] = v;
+    }
+    return out;
+  };
+  const ifd0 = readIfd(u32(4)), exif = ifd0[0x8769] ? readIfd(ifd0[0x8769]) : {}, gps = ifd0[0x8825] ? readIfd(ifd0[0x8825]) : {};
+  return { ifd0, exif, gps, le };
+}
+/* UserComment(EXIF): 앞 8바이트가 문자 코드 표시 (AI 생성 도구가 생성 설정을 넣는 곳) */
+function userComment(u8, le) {   // UNICODE는 EXIF 바이트 순서를 따른다 (순서 표시가 있으면 그것을 따름)
+  if (!u8 || u8.length <= 8) return "";
+  const head = String.fromCharCode(...u8.slice(0, 8)), body = u8.slice(8);
+  let t;
+  if (head.startsWith("UNICODE")) { const bom = body[0] === 0xFE && body[1] === 0xFF ? "be" : body[0] === 0xFF && body[1] === 0xFE ? "le" : le ? "le" : "be"; t = new TextDecoder(bom === "be" ? "utf-16be" : "utf-16le").decode(body); }
+  else t = new TextDecoder().decode(body);
+  return t.replace(/\0+$/, "").trim();
+}
+async function inflateText(u8) {
+  try { const s = new Blob([u8]).stream().pipeThrough(new DecompressionStream("deflate")); return await new Response(s).text(); } catch { return ""; }
+}
+/* 파일에서 EXIF(TIFF 위치)와 PNG 글자 정보(AI 생성 설정 등)를 찾는다 */
+async function readMeta(file, ext) {
+  const res = { tiff: null, text: [] };
+  if (ext === "jpg" || ext === "jpeg") {
+    const dv = new DataView(await file.slice(0, 512 * 1024).arrayBuffer());
+    if (dv.byteLength < 4 || dv.getUint16(0) !== 0xFFD8) return res;
+    let o = 2;
+    while (o + 4 <= dv.byteLength) {
+      const mk = dv.getUint16(o), len = dv.getUint16(o + 2);
+      if ((mk & 0xFF00) !== 0xFF00 || mk === 0xFFDA) break;
+      if (mk === 0xFFE1 && o + 10 <= dv.byteLength && dv.getUint32(o + 4) === 0x45786966) { res.tiff = parseTiff(dv, o + 10); break; }   // "Exif"
+      o += 2 + len;
+    }
+  } else if (ext === "png") {
+    const dv = new DataView(await file.slice(0, 64 * 1024 * 1024).arrayBuffer());
+    if (dv.byteLength < 8 || dv.getUint32(0) !== 0x89504E47) return res;
+    let o = 8;
+    while (o + 12 <= dv.byteLength) {
+      const len = dv.getUint32(o), type = String.fromCharCode(dv.getUint8(o + 4), dv.getUint8(o + 5), dv.getUint8(o + 6), dv.getUint8(o + 7)), d = o + 8;
+      if (d + len > dv.byteLength) break;
+      const u8 = new Uint8Array(dv.buffer, d, len);
+      if (type === "eXIf") res.tiff = parseTiff(dv, d);
+      else if (type === "tEXt" || type === "zTXt" || type === "iTXt") {
+        const z = u8.indexOf(0), key = new TextDecoder("latin1").decode(u8.slice(0, z));
+        let val = "";
+        if (type === "tEXt") val = new TextDecoder("latin1").decode(u8.slice(z + 1));
+        else if (type === "zTXt") val = await inflateText(u8.slice(z + 2));
+        else {
+          const comp = u8[z + 1], rest = u8.slice(z + 3), a = rest.indexOf(0), b = rest.indexOf(0, a + 1), data = rest.slice(b + 1);
+          val = comp ? await inflateText(data) : new TextDecoder().decode(data);
+        }
+        if (key) res.text.push([key, val]);
+      } else if (type === "IEND") break;
+      o = d + len + 4;
+    }
+  } else if (ext === "webp") {
+    const dv = new DataView(await file.slice(0, 64 * 1024 * 1024).arrayBuffer());
+    if (dv.byteLength < 12 || dv.getUint32(0) !== 0x52494646) return res;
+    let o = 12;
+    while (o + 8 <= dv.byteLength) {
+      const id = String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3)), len = dv.getUint32(o + 4, true);
+      if (id === "EXIF") { let b = o + 8; if (dv.getUint32(b) === 0x45786966) b += 6; res.tiff = parseTiff(dv, b); break; }
+      o += 8 + len + (len & 1);
+    }
+  }
+  return res;
+}
+const AI_KEYS = /^(parameters|prompt|workflow|negative_prompt|dream|sd-metadata|invokeai_metadata|generation_data|ai_metadata|c2pa)$/i;   // AI 이미지 생성 도구가 쓰는 이름
+const AI_TEXT = /(steps|sampler|seed|cfg scale|negative prompt|prompt)\s*:/i;   // 생성 설정처럼 보이는 글
+async function openProps() {
+  const files = detailFiles(), item = files.find(f => f.key === currentFileKey);
+  if (!item) return;
+  const body = $("propBody");
+  body.replaceChildren(el("p", { className: "none", textContent: "읽는 중…" }));
+  $("propDlg").showModal();
+  let file;
+  try { file = await readFile(item); } catch { body.replaceChildren(el("p", { className: "none", textContent: "파일을 읽지 못했습니다." })); return; }
+  const ext = EXT(item.path), rows = [];
+  const tbl = list => el("table", {}, ...list.filter(r => r[1] !== "" && r[1] != null).map(([k, v]) => el("tr", {}, el("th", { textContent: k }), el("td", { textContent: String(v) }))));
+  const media = $("preview").querySelector("img, video");
+  rows.push(["파일 이름", item.path.split("/").pop()], ["경로", `${current} / ${item.path}`], ["종류", `${ext.toUpperCase() || "확장자 없음"} · ${MIME[ext] || "알 수 없는 형식"}`],
+    ["크기", `${fmtBytes(file.size)} (${file.size.toLocaleString()} 바이트)`], ["수정한 날짜", file.lastModified ? new Date(file.lastModified).toLocaleString("ko-KR") : ""]);
+  if (media?.tagName === "IMG" && media.naturalWidth) rows.push(["해상도", `${media.naturalWidth}×${media.naturalHeight}`]);
+  if (media?.tagName === "VIDEO" && media.videoWidth) rows.push(["해상도", `${media.videoWidth}×${media.videoHeight}`], ["재생 길이", fmtDur(media.duration)]);
+  const parts = [el("h4", { textContent: "기본 정보" }), tbl(rows)];
+  if (IMAGE.has(ext)) {
+    let meta = { tiff: null, text: [] };
+    try { meta = await readMeta(file, ext); } catch {}
+    const t = meta.tiff, i0 = t?.ifd0 || {}, ex = t?.exif || {}, g = t?.gps || {};
+    const num = (v, d = 1) => typeof v === "number" ? +v.toFixed(d) : "";
+    const exp = v => typeof v === "number" && v > 0 ? (v < 1 ? `1/${Math.round(1 / v)}초` : `${num(v)}초`) : "";
+    const dms = (v, ref) => Array.isArray(v) && v.length === 3 ? ((v[0] + v[1] / 60 + v[2] / 3600) * (/[SW]/.test(ref || "") ? -1 : 1)) : null;
+    const lat = dms(g[2], g[1]), lon = dms(g[4], g[3]);
+    const exifRows = [["촬영 날짜", ex[0x9003] || i0[0x0132] || ""], ["카메라", [i0[0x010F], i0[0x0110]].filter(Boolean).join(" ")], ["렌즈", ex[0xA434] || ""],
+      ["셔터 속도", exp(ex[0x829A])], ["조리개", ex[0x829D] ? "f/" + num(ex[0x829D]) : ""], ["ISO", Array.isArray(ex[0x8827]) ? ex[0x8827][0] : ex[0x8827] ?? ""],
+      ["초점 거리", ex[0x920A] ? num(ex[0x920A]) + " mm" : ""], ["저장한 프로그램", i0[0x0131] || ""], ["작성자", i0[0x013B] || ""], ["이미지 설명", i0[0x010E] || ""],
+      ["GPS 위치", lat !== null && lon !== null ? `${lat.toFixed(6)}, ${lon.toFixed(6)}` : ""], ["GPS 고도", typeof g[6] === "number" ? num(g[6]) + " m" : ""]];
+    parts.push(el("h4", { textContent: "EXIF 촬영 정보" }));
+    parts.push(exifRows.some(r => r[1] !== "" && r[1] != null) ? tbl(exifRows) : el("p", { className: "none", textContent: "촬영 정보 없음" }));
+    const ai = meta.text.filter(([k]) => AI_KEYS.test(k));
+    const uc = userComment(ex[0x9286], t?.le);
+    if (uc && AI_TEXT.test(uc)) ai.push(["UserComment", uc]);
+    const other = meta.text.filter(([k]) => !AI_KEYS.test(k));
+    if (uc && !AI_TEXT.test(uc)) other.push(["사용자 설명", uc]);
+    if (other.length) parts.push(el("h4", { textContent: "그 밖에 파일에 적힌 글" }), tbl(other.map(([k, v]) => [k, v.length > 2000 ? v.slice(0, 2000) + "…" : v])));
+    parts.push(el("h4", { textContent: "AI 생성 정보" }));
+    if (ai.length) for (const [k, v] of ai) parts.push(el("div", { style: "margin:4px 0 2px;font-size:12px;font-weight:700", textContent: k }), el("pre", { textContent: v.length > 20000 ? v.slice(0, 20000) + "\n…(이하 생략)" : v }));
+    else parts.push(el("p", { className: "none", textContent: "AI 생성 정보 없음" }));
+  }
+  body.replaceChildren(...parts);
+}
+$("btnProps").onclick = () => { $("btnProps").blur(); openProps(); };
+$("propClose").onclick = () => $("propDlg").close();
 /* 설명 글자 크기: 모든 평가 대상에 공통 · 이 브라우저에 기억 (10~28px) */
 function setDescFont(px, keep) {
   px = Math.min(28, Math.max(10, px));
@@ -2351,7 +2503,6 @@ async function swapPreview(node, seq, url) {
   resetZoom();   // 다른 미디어로 넘어가면 확대를 풀고 창에 맞춤으로
   $("mediaRes").textContent = tag === "IMG" && node.naturalWidth ? `${node.naturalWidth}×${node.naturalHeight}`
     : tag === "VIDEO" && node.videoWidth ? `${node.videoWidth}×${node.videoHeight}` : "";   // 원본 해상도
-  if (tag === "IMG") node.title = "휠: 확대·축소 · 확대 중 왼쪽 버튼으로 끌기: 이동 · 더블클릭: 창에 맞춤";
   box.replaceChildren(node);
   updateZoomBar();
   if (objectUrl && objectUrl !== url) URL.revokeObjectURL(objectUrl);
@@ -2520,11 +2671,15 @@ function initSplit(split, varName) {
     const hidden = main.classList.contains("listHidden");
     const other = hidden ? 0 : parseFloat(cs.getPropertyValue(varName === "--c1" ? "--c2" : "--c1"));
     const avail = main.clientWidth - 16 - (hidden ? 10 : 20);   // 여백과 구분선 제외
-    const move = ev => {
-      const w = Math.max(varName === "--c1" ? MIN.c1 : MIN.c2, Math.min(start + ev.clientX - x0, avail - other - MIN.c3));
+    let raf = 0, lastX = x0;   // 마우스가 움직일 때마다가 아니라 화면을 그릴 때 한 번만 너비를 바꾼다 (끄는 동안 화면이 버벅이거나 하얗게 비지 않도록)
+    const apply = () => {
+      raf = 0;
+      const w = Math.max(varName === "--c1" ? MIN.c1 : MIN.c2, Math.min(start + lastX - x0, avail - other - MIN.c3));
       main.style.setProperty(varName, w + "px");
     };
+    const move = ev => { lastX = ev.clientX; if (!raf) raf = requestAnimationFrame(apply); };
     const up = () => {
+      if (raf) { cancelAnimationFrame(raf); apply(); }
       split.classList.remove("active");
       document.body.classList.remove("resizing");
       split.removeEventListener("pointermove", move);
