@@ -291,18 +291,23 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 /* 파일 설명: 미디어 아래 또는 오른쪽 (사용자가 고름) */
 #viewArea{flex:1;min-height:0;display:flex;flex-direction:column}
 #viewArea.descRight{flex-direction:row}
+#viewArea.descLeft{flex-direction:row-reverse}
+#viewArea.descAbove{flex-direction:column-reverse}
 #descBox{flex:none;height:var(--descH,96px);box-sizing:border-box;display:flex;flex-direction:column;gap:4px;padding:6px 8px;border-top:1px solid var(--line);background:#fafbfc}
 #descSplit{flex:none;height:6px;margin:-3px 0;cursor:row-resize;position:relative;z-index:2;touch-action:none}
 #descSplit:hover,#descSplit.drag{background:rgba(37,99,235,.25)}
 #descSplit:has(+ #descBox[hidden]){display:none}
-#viewArea.descRight #descSplit{height:auto;width:6px;margin:0 -3px;cursor:col-resize}
+#viewArea:is(.descRight,.descLeft) #descSplit{height:auto;width:6px;margin:0 -3px;cursor:col-resize}
 #descBox[hidden]{display:none}
-#viewArea.descRight #descBox{height:auto;width:var(--descW,280px);border-top:0;border-left:1px solid var(--line)}
+#viewArea:is(.descRight,.descLeft) #descBox{height:auto;width:var(--descW,280px);border-top:0;border-left:1px solid var(--line)}
+#viewArea.descLeft #descBox{border-left:0;border-right:1px solid var(--line)}
+#viewArea.descAbove #descBox{border-top:0;border-bottom:1px solid var(--line)}
 .descHead{display:flex;align-items:center;gap:6px;font-size:12px}
 .descHead #descMeta{flex:1;min-width:0;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .descFontBtns{flex:none;display:inline-flex;gap:2px}
 .descFontBtns button{padding:0 6px;font-size:12px;line-height:18px}
 .descPosL{flex:none;color:var(--sub)}
+#descClose{flex:none;padding:0 7px;font-size:14px;line-height:18px}
 .descPosL select{font:inherit;font-size:12px;padding:0 2px;border:1px solid var(--line);border-radius:5px;background:#fff}
 #descInput{flex:1;min-height:0;width:100%;box-sizing:border-box;resize:none;font:inherit;font-size:var(--descFont,13px);line-height:1.45;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:#fff}
 #descInput:focus{outline:2px solid var(--accent);outline-offset:-1px}
@@ -483,6 +488,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
       <button id="btnFullscreen" title="상세 보기를 전체 화면으로 (Esc: 종료)">⛶ 전체 화면으로 보기</button>
       <button id="btnGray" title="미리보기를 흑백으로 봅니다 (명도 대비 확인용, 사람 눈의 밝기 감도를 반영한 휘도 기준). 다시 누르면 컬러로">◐ 흑백</button>
       <button id="btnPixel" title="픽셀 아트 등 도트 작업물을 도트 단위로 살펴볼 때 씁니다.&#10;원본보다 크게 볼 때 픽셀을 뭉개지 않고 그대로 보여 줍니다.">▣ 픽셀</button>
+      <button id="btnDesc" class="on" title="파일 설명 칸 열기·닫기 (모든 평가 대상에 공통)">✎ 파일 설명</button>
       <span id="mediaName"></span>
       <button id="btnGallery" title="이 평가 대상의 대표 썸네일만 타일로 모아 봅니다 (지정하지 않았으면 카드에 보이는 처음 5개). 타일을 누르면 그 파일을 엽니다">▦ 대표 썸네일 모아보기</button>
       <button id="btnCover" title="지금 보고 있는 이미지·영상을 순위표의 첫 번째 썸네일로 지정">☆ 대표 썸네일로 지정</button>
@@ -494,7 +500,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
       </div>
       <div id="descSplit" title="끌어서 설명 칸 크기 조절 (더블클릭: 기본 크기)"></div>
       <div id="descBox" hidden>
-        <div class="descHead"><span class="paneLabel">파일 설명</span><span id="descMeta"></span><span class="descFontBtns"><button id="descFontDown" title="설명 글자 작게 (모든 평가 대상에 공통)">A−</button><button id="descFontUp" title="설명 글자 크게 (모든 평가 대상에 공통)">A+</button></span><label class="descPosL" title="설명 칸의 위치 (평가 대상마다 따로 기억). 자동: 세로로 긴 이미지·영상은 오른쪽, 가로로 긴 것과 그 밖의 파일은 아래">위치 <select id="descPos"><option value="auto">자동</option><option value="below">아래</option><option value="right">오른쪽</option></select></label></div>
+        <div class="descHead"><span class="paneLabel">파일 설명</span><span id="descMeta"></span><span class="descFontBtns"><button id="descFontDown" title="설명 글자 작게 (모든 평가 대상에 공통)">A−</button><button id="descFontUp" title="설명 글자 크게 (모든 평가 대상에 공통)">A+</button></span><label class="descPosL" title="설명 칸의 위치 (평가 대상마다 따로 기억)">위치 <select id="descPos"><option value="right">오른쪽</option><option value="left">왼쪽</option><option value="above">위쪽</option><option value="below">아래쪽</option></select></label><button id="descClose" title="파일 설명 칸 닫기 (위쪽 [✎ 파일 설명] 버튼으로 다시 열기)">×</button></div>
         <textarea id="descInput" maxlength="2000" placeholder="지금 보고 있는 파일에 대한 설명 (입력 즉시 저장)" aria-label="파일 설명"></textarea>
       </div>
     </div>
@@ -1908,12 +1914,12 @@ function markDesc(btn, f) {
 }
 function updateDescBox(item) {
   const box = $("descBox"), inp = $("descInput");
-  const show = !!(current && item && !(galleryOn && $("preview").querySelector(".gallery")));
+  const show = !!(descOpen && current && item && !(galleryOn && $("preview").querySelector(".gallery")));
   box.hidden = !show;
   if (!show) { descFile = null; return; }
   const same = descFile && descFile.name === current && descFile.path === item.path;
   descFile = { name: current, path: item.path };
-  if ($("descPos").value !== descPosOf(current)) { $("descPos").value = descPosOf(current); applyDescPos(); }
+  $("descPos").value = descPosOf(current); applyDescPos();
   if (!same || document.activeElement !== inp) inp.value = descMap(current).get(item.path) || "";
   $("descMeta").textContent = item.path;
   $("descMeta").title = item.path;
@@ -1935,15 +1941,25 @@ $("descInput").addEventListener("input", () => {
   save();
 });
 $("descInput").addEventListener("blur", () => { descUndoFor = null; });
-/* 설명 칸 위치: 자동(기본)은 지금 미디어의 비율로 정한다 — 세로로 긴 이미지·영상은 오른쪽, 그 밖에는 아래 */
-let mediaPortrait = false;
+/* 설명 칸 위치: 기본은 오른쪽, 평가 대상마다 왼쪽·위·아래로 바꿀 수 있다 */
+const DESC_POS = ["right", "left", "above", "below"];
 function applyDescPos() {
-  const pos = $("descPos").value;
-  const right = pos === "right" || (pos === "auto" && mediaPortrait);
-  if ($("viewArea").classList.contains("descRight") === right) return;
-  $("viewArea").classList.toggle("descRight", right);
+  const pos = $("descPos").value, a = $("viewArea");
+  a.classList.toggle("descRight", pos === "right"); a.classList.toggle("descLeft", pos === "left"); a.classList.toggle("descAbove", pos === "above");
   const g = $("preview").querySelector(".gallery"); if (g) layoutGallery(g);
 }
+/* 설명 칸 열기·닫기: 모든 평가 대상에 공통 · 이 브라우저에 기억 */
+let descOpen = true;
+try { descOpen = localStorage.getItem("pickboard.descOpen") !== "0"; } catch {}
+function setDescOpen(on) {
+  descOpen = on;
+  $("btnDesc").classList.toggle("on", on);
+  try { localStorage.setItem("pickboard.descOpen", on ? "1" : "0"); } catch {}
+  updateMediaNav();
+}
+$("btnDesc").classList.toggle("on", descOpen);
+$("btnDesc").onclick = () => { $("btnDesc").blur(); setDescOpen(!descOpen); };
+$("descClose").onclick = () => setDescOpen(false);
 /* 설명 글자 크기: 모든 평가 대상에 공통 · 이 브라우저에 기억 (10~28px) */
 function setDescFont(px, keep) {
   px = Math.min(28, Math.max(10, px));
@@ -1960,27 +1976,27 @@ descFont = setDescFont(descFont, true);
 $("descFontDown").onclick = () => { descFont = setDescFont(descFont - 1); };
 $("descFontUp").onclick = () => { descFont = setDescFont(descFont + 1); };
 /* 위치는 평가 대상마다 따로 기억한다 (이 브라우저의 자료 폴더 설정, 평가 파일에는 들어가지 않음) */
-const descPosOf = name => (project?.descPos instanceof Map && project.descPos.get(name)) || "auto";
+const descPosOf = name => { const v = project?.descPos instanceof Map && project.descPos.get(name); return DESC_POS.includes(v) ? v : "right"; };
 $("descPos").onchange = () => {
   const v = $("descPos").value;
   if (current && project) {
     if (!(project.descPos instanceof Map)) project.descPos = new Map();
-    if (v === "auto") project.descPos.delete(current); else project.descPos.set(current, v);
+    if (v === "right") project.descPos.delete(current); else project.descPos.set(current, v);
     save();
   }
   $("descPos").blur(); applyDescPos();
 };
-/* 설명 칸 크기: 경계선을 끌어 조절 (아래일 때 높이, 오른쪽일 때 너비) · 이 브라우저에 기억 */
+/* 설명 칸 크기: 경계선을 끌어 조절 (위·아래일 때 높이, 왼쪽·오른쪽일 때 너비) · 이 브라우저에 기억 */
 (() => {
   const area = $("viewArea"), sp = $("descSplit");
   try { const h = +localStorage.getItem("pickboard.descH"), w = +localStorage.getItem("pickboard.descW"); if (h) area.style.setProperty("--descH", h + "px"); if (w) area.style.setProperty("--descW", w + "px"); } catch {}
   sp.onpointerdown = e => {
     e.preventDefault(); sp.setPointerCapture(e.pointerId); sp.classList.add("drag");
-    const right = area.classList.contains("descRight");
+    const pos = $("descPos").value, right = pos === "right" || pos === "left";   // right: 너비를 바꾸는 배치
     sp.onpointermove = ev => {
       const r = area.getBoundingClientRect();
-      if (right) area.style.setProperty("--descW", Math.round(Math.min(Math.max(160, r.right - ev.clientX), r.width - 160)) + "px");
-      else area.style.setProperty("--descH", Math.round(Math.min(Math.max(60, r.bottom - ev.clientY), r.height - 100)) + "px");
+      if (right) area.style.setProperty("--descW", Math.round(Math.min(Math.max(160, pos === "left" ? ev.clientX - r.left : r.right - ev.clientX), r.width - 160)) + "px");
+      else area.style.setProperty("--descH", Math.round(Math.min(Math.max(60, pos === "above" ? ev.clientY - r.top : r.bottom - ev.clientY), r.height - 100)) + "px");
       const g = $("preview").querySelector(".gallery"); if (g) layoutGallery(g);
     };
     sp.onpointerup = () => {
@@ -1990,13 +2006,11 @@ $("descPos").onchange = () => {
     };
   };
   sp.ondblclick = () => {
-    const right = area.classList.contains("descRight");
+    const right = area.classList.contains("descRight") || area.classList.contains("descLeft");
     area.style.removeProperty(right ? "--descW" : "--descH");
     try { localStorage.removeItem(right ? "pickboard.descW" : "pickboard.descH"); } catch {}
   };
 })();
-const setPortrait = v => { mediaPortrait = v; applyDescPos(); };
-$("preview").addEventListener("loadedmetadata", e => { if (e.target.tagName === "VIDEO" && !e.target.closest(".gallery")) setPortrait(e.target.videoHeight > e.target.videoWidth); }, true);   // 영상 크기가 늦게 알려지는 경우
 function updateMediaNav() {
   for (const [n, c] of cards) markViewing(c, n);
   const files = detailFiles();
@@ -2298,9 +2312,6 @@ async function swapPreview(node, seq, url) {
     return;
   }
   node.classList.remove("pending");
-  if (tag === "IMG" && node.naturalWidth) setPortrait(node.naturalHeight > node.naturalWidth);   // 설명 칸 자동 위치
-  else if (tag === "VIDEO" && node.videoWidth) setPortrait(node.videoHeight > node.videoWidth);
-  else setPortrait(false);
   resetZoom();   // 다른 미디어로 넘어가면 확대를 풀고 창에 맞춤으로
   if (tag === "IMG") node.title = "휠: 확대·축소 · 확대 중 왼쪽 버튼으로 끌기: 이동 · 더블클릭: 창에 맞춤";
   box.replaceChildren(node);
