@@ -412,6 +412,8 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
 #propBody h4{margin:12px 0 4px;font-size:13px}
 #propBody .none{color:var(--sub);font-size:13px}
 #propBody pre{margin:0;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;background:#f6f8fa;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px}
+.mapLink{display:inline-block;margin-top:6px;padding:3px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;text-decoration:none;color:var(--accent);background:#fff}
+.mapLink:hover{background:var(--sel)}
 .propNote{margin:12px 0 0;font-size:12px;color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:6px 9px}
 .dlgBtns{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:12px}
 @media (max-width:900px){body{height:auto}main{grid-template-columns:1fr}.split{display:none}section{min-height:320px;margin-bottom:8px}#previewWrap{flex:none}#preview{height:60vh;flex:none}}
@@ -2132,6 +2134,9 @@ async function openProps() {
       ["GPS 위치", lat !== null && lon !== null ? `${lat.toFixed(6)}, ${lon.toFixed(6)}` : ""], ["GPS 고도", typeof g[6] === "number" ? num(g[6]) + " m" : ""]];
     parts.push(el("h4", { textContent: "EXIF 촬영 정보" }));
     parts.push(exifRows.some(r => r[1] !== "" && r[1] != null) ? tbl(exifRows) : el("p", { className: "none", textContent: "촬영 정보 없음" }));
+    if (lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180)   // 누를 때만 좌표가 구글로 전달된다 (새 탭)
+      parts.push(el("a", { className: "mapLink", href: `https://www.google.com/maps?q=${lat.toFixed(6)},${lon.toFixed(6)}`, target: "_blank", rel: "noopener noreferrer",
+        textContent: "🗺 구글 지도에서 보기", title: "새 탭에서 구글 지도를 엽니다. 누르면 이 좌표가 구글로 전달됩니다." }));
     const ai = meta.text.filter(([k]) => AI_KEYS.test(k));
     const uc = userComment(ex[0x9286], t?.le);
     if (uc && AI_TEXT.test(uc)) ai.push(["UserComment", uc]);
