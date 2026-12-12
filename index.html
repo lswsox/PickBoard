@@ -1910,7 +1910,7 @@ function markDesc(btn, f) {
   if (!("baseTitle" in btn.dataset)) btn.dataset.baseTitle = btn.title || "";
   const d = current ? descMap(current).get(f.path) : "";
   btn.classList.toggle("hasDesc", !!d);
-  btn.title = [btn.dataset.baseTitle, d ? "설명: " + d : ""].filter(Boolean).join("\n");
+  btn.title = [btn.dataset.baseTitle, d || ""].filter(Boolean).join("\n");
 }
 function updateDescBox(item) {
   const box = $("descBox"), inp = $("descInput");
