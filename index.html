@@ -168,6 +168,8 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .thumb.noPreview{background:#fde2e2;border-color:#e8a3a3;color:#b91c1c}
 .thumb.noPreview .label small{color:#8a1c1c}
 .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.aiBadge{position:absolute;left:2px;top:2px;z-index:1;padding:0 4px;border-radius:4px;background:#6d28d9;color:#fff;font:700 10px/15px system-ui,sans-serif;letter-spacing:.3px;box-shadow:0 0 0 1px rgba(255,255,255,.7);pointer-events:none}
+.gTile .aiBadge{left:6px;top:6px;font-size:12px;line-height:18px;padding:0 6px}
 .thumb .play{position:absolute;right:3px;bottom:1px;color:#fff;text-shadow:0 0 3px #000;font-size:12px}
 .thumb.none{visibility:hidden}
 .card .thumb.viewing{outline:3px solid #ff9f1a;outline-offset:1px;box-shadow:0 0 0 1px #fff inset}   /* 상세 보기에서 보고 있는 썸네일 */
@@ -1134,10 +1136,38 @@ function fileButton(f) {
   markDesc(b, f);
   return b;
 }
+/* AI 생성 정보 표시: 썸네일을 만들 때 파일 안의 생성 설정(PNG 글 정보, EXIF 사용자 설명)을 함께 확인한다 */
+const aiFiles = new Set();   // AI 생성 정보가 있는 파일 (item.key)
+const AI_TIP = "AI 생성 정보 있음 — 파일 안에 적힌 값이라 쉽게 지우거나 고칠 수 있으니 참고로만 보세요 (ⓘ 속성에서 내용 확인)";
+const aiBadge = () => el("span", { className: "aiBadge", textContent: "AI" });
+async function hasAiInfo(file, ext) {
+  if (ext === "png") {   // 칸 머리만 읽으며 지나가고, 글 칸만 내용을 읽는다 (생성 도구는 그림 데이터 앞에 기록)
+    const head = async (o, n) => new DataView(await file.slice(o, o + n).arrayBuffer());
+    let dv = await head(0, 8);
+    if (dv.byteLength < 8 || dv.getUint32(0) !== 0x89504E47) return false;
+    let o = 8;
+    for (let k = 0; k < 400 && o + 12 <= file.size; k++) {
+      dv = await head(o, 8);
+      const len = dv.getUint32(0), type = String.fromCharCode(dv.getUint8(4), dv.getUint8(5), dv.getUint8(6), dv.getUint8(7));
+      if (type === "IDAT" || type === "IEND") break;
+      if ((type === "tEXt" || type === "zTXt" || type === "iTXt") && len < 1048576) {
+        const u8 = new Uint8Array(await file.slice(o + 8, o + 8 + len).arrayBuffer()), z = u8.indexOf(0);
+        if (AI_KEYS.test(new TextDecoder("latin1").decode(u8.slice(0, z)))) return true;
+      }
+      o += 12 + len;
+    }
+    return false;
+  }
+  if (ext !== "jpg" && ext !== "jpeg" && ext !== "webp") return false;
+  if (ext === "webp" && file.size > 64 * 1024 * 1024) return false;
+  const meta = await readMeta(file, ext);
+  return !!meta.tiff && AI_TEXT.test(userComment(meta.tiff.exif[0x9286], meta.tiff.le));
+}
 let thumbCache = new Map(), thumbQueue = [], thumbActive = 0, thumbGen = 0;
 const cards = new Map();
 function resetThumbs() {
   thumbGen++;
+  aiFiles.clear();
   thumbQueue = [];
   for (const p of thumbCache.values()) p.then(u => u && URL.revokeObjectURL(u));
   thumbCache = new Map();
@@ -1160,6 +1190,7 @@ async function makeThumb(item) {
   const ext = EXT(item.path);
   const file = await readFile(item);
   if (IMAGE.has(ext)) {
+    try { if (await hasAiInfo(file, ext)) aiFiles.add(item.key); } catch {}
     const bmp = await createImageBitmap(file, { resizeHeight: 160, resizeQuality: "medium" });
     try { return await drawThumb(bmp, bmp.width, bmp.height); } finally { bmp.close(); }
   }
@@ -1188,6 +1219,7 @@ function requestThumb(tile, item) {
     }
     tile.querySelector(".label")?.remove();
     tile.prepend(el("img", { src: url, alt: "" }));
+    if (aiFiles.has(item.key) && !tile.querySelector(".aiBadge")) { tile.append(aiBadge()); tile.title = (tile.title ? tile.title + "\n" : "") + AI_TIP; }
   });
 }
 function pump() {
@@ -2434,6 +2466,7 @@ async function renderGallery() {
         : el("video", { src: url + "#t=0.1", muted: true, preload: "metadata" });   // 영상은 첫 장면
       media.addEventListener("error", () => { media.remove(); tile.classList.add("noPreview"); tile.append(textThumb(item.path)); }, { once: true });
       tile.querySelector(".gDesc") ? tile.querySelector(".gDesc").before(media) : tile.append(media);
+      if (type.startsWith("image/")) hasAiInfo(file, EXT(item.path)).then(ai => { if (ai && seq === previewSeq) { tile.append(aiBadge()); tile.title += "\n" + AI_TIP; } }).catch(() => {});
     } catch { if (seq !== previewSeq) return; tile.append(textThumb(item.path)); tile.classList.add("noPreview"); }
   }
 }
