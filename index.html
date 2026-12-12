@@ -239,7 +239,9 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #btnCover{background:#fffbe6;border-color:#e6c200;color:#4d3b00}   /* 대표 썸네일 지정·해제는 노란색 유지 */
 #btnCover:hover:not(:disabled){background:#fff3bf}
 #mediaPos{font-weight:600;min-width:56px;text-align:center}
-#mediaName{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 120px;min-width:0}
+#mediaName{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;min-width:0}
+#mediaRes{color:#8b95a1;font-size:12px;white-space:nowrap;flex:1 0 auto;min-width:0;font-variant-numeric:tabular-nums}
+#mediaRes:not(:empty)::before{content:"· "}
 #files{display:flex;gap:4px;flex-wrap:wrap;padding:6px;border-bottom:1px solid var(--line);max-height:64px;overflow:auto}
 #files:empty{display:none}
 #files button{padding:2px 8px;font-size:12px}
@@ -489,7 +491,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
       <button id="btnGray" title="미리보기를 흑백으로 봅니다 (명도 대비 확인용, 사람 눈의 밝기 감도를 반영한 휘도 기준). 다시 누르면 컬러로">◐ 흑백</button>
       <button id="btnPixel" title="픽셀 아트 등 도트 작업물을 도트 단위로 살펴볼 때 씁니다.&#10;원본보다 크게 볼 때 픽셀을 뭉개지 않고 그대로 보여 줍니다.">▣ 픽셀</button>
       <button id="btnDesc" class="on" title="파일 설명 칸 열기·닫기 (모든 평가 대상에 공통)">✎ 파일 설명</button>
-      <span id="mediaName"></span>
+      <span id="mediaName"></span><span id="mediaRes" title="원본 해상도 (가로×세로 픽셀)"></span>
       <button id="btnGallery" title="이 평가 대상의 대표 썸네일만 타일로 모아 봅니다 (지정하지 않았으면 카드에 보이는 처음 5개). 타일을 누르면 그 파일을 엽니다">▦ 대표 썸네일 모아보기</button>
       <button id="btnCover" title="지금 보고 있는 이미지·영상을 순위표의 첫 번째 썸네일로 지정">☆ 대표 썸네일로 지정</button>
     </div>
@@ -1891,6 +1893,7 @@ const when = at => at ? new Date(at).toLocaleString("ko-KR", { year: "2-digit", 
 
 function clearPreview(message) {
   previewSeq++;
+  $("mediaRes").textContent = "";
   if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
   resetZoom();
   $("preview").replaceChildren(el("div", { className: "empty", textContent: message }));
@@ -2221,6 +2224,7 @@ async function renderGallery() {
   layoutGallery(grid);
   if (temp) grid.append(el("div", { className: "galleryNote", textContent: `대표 썸네일 미지정 · 카드에 보이는 처음 ${n}개` }));
   box.replaceChildren(grid);
+  $("mediaRes").textContent = "";
   updateDescBox(null);   // 모아보기에서는 설명이 타일마다 보인다
   for (const item of items) {
     const d = descMap(name).get(item.path);
@@ -2247,6 +2251,7 @@ async function renderGallery() {
 }
 async function showFile(item, keepGallery) {
   if (galleryOn && !keepGallery) setGallery(false);   // 파일을 직접 열면 모아보기를 끈다
+  if (currentFileKey !== item.key) $("mediaRes").textContent = "";   // 새 파일의 해상도는 불러온 뒤 표시
   currentFileKey = item.key;
   if (current && item.key === current + "/" + item.path) rememberViewed(current, item.path);
   updateMediaNav();
@@ -2313,6 +2318,8 @@ async function swapPreview(node, seq, url) {
   }
   node.classList.remove("pending");
   resetZoom();   // 다른 미디어로 넘어가면 확대를 풀고 창에 맞춤으로
+  $("mediaRes").textContent = tag === "IMG" && node.naturalWidth ? `${node.naturalWidth}×${node.naturalHeight}`
+    : tag === "VIDEO" && node.videoWidth ? `${node.videoWidth}×${node.videoHeight}` : "";   // 원본 해상도
   if (tag === "IMG") node.title = "휠: 확대·축소 · 확대 중 왼쪽 버튼으로 끌기: 이동 · 더블클릭: 창에 맞춤";
   box.replaceChildren(node);
   updateZoomBar();
