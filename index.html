@@ -774,9 +774,8 @@ const clampScore = v => Math.round(Math.min(100, Math.max(0, v)) * 100) / 100;
 const BONUS_TIP = "가감점: 기본 점수와 별도로 반영할 요소(추가 성과, 규정 위반 등)를 더하거나 뺍니다.\n합계(점수 + 가감점)로 순위와 등급이 정해집니다. 감점은 음수로, 비우면 0.\n이유는 태그나 코멘트에 남기세요.";
 const COVER_MAX = 5;   // 카드 썸네일·대표 썸네일 최대 개수 (첫 칸은 순위·등급·합계)
 const clampBonus = v => Math.round(Math.min(100, Math.max(-100, v)) * 100) / 100;   // 가감점: -100 ~ +100 (음수 = 감점)
-/* 초기 개발판(평가 항목별 점수) 기록은 모든 항목을 채점한 경우에만 100점 기준으로 환산한다 */
-/* 점수와 코멘트는 각각 누가(By), 언제(At, ms) 입력했는지 함께 기록한다.
-   At이 있으면 그 항목을 "입력한 적 있음"으로 본다(점수를 지운 것도 기록). 이전 기록은 At=0, By="" */
+/* 항목마다 누가(By), 언제(At, ms) 입력했는지 함께 기록한다.
+   At이 있으면 그 항목을 "입력한 적 있음"으로 본다(점수를 지운 것도 기록). At이 없는 값은 읽지 않는다 */
 const metaOf = (by, at) => ({ by: typeof by === "string" ? by.slice(0, 100) : "", at: Number.isFinite(at) && at >= 0 ? at : null });
 /* 태그 문자열 <-> 목록. 태그 이름에는 쉼표를 쓸 수 없다 */
 const parseTags = str => [...new Set(String(str ?? "").split(",").map(t => t.trim().slice(0, 40)).filter(Boolean))];
@@ -784,36 +783,27 @@ const joinTags = list => list.join(", ");
 const tagsOf = name => parseTags(record(name)?.tags);
 function normalize(data) {
   const out = { format: 3, candidates: {} };
-  const crit = Array.isArray(data?.criteria) ? data.criteria : null;
-  const full = crit ? crit.reduce((a, c) => a + (Number(c?.max) || 0), 0) : 0;
   const src = data?.candidates && typeof data.candidates === "object" ? data.candidates : {};
   for (const [rawName, r] of Object.entries(src)) {
     const name = String(rawName).normalize("NFC");   // 평가 대상 이름은 완성형(NFC)으로 비교
     if (Object.hasOwn(out.candidates, name) && rawName !== name) continue;   // NFC와 NFD가 둘 다 있으면 NFC 쪽 기록을 유지
-    let score = Number.isFinite(r?.score) ? r.score : null;
-    if (score === null && crit && full > 0 && r?.scores && crit.every(c => Number.isFinite(r.scores[c?.id])))
-      score = crit.reduce((a, c) => a + r.scores[c.id], 0) / full * 100;
-    const rec = { comment: String(r?.comment ?? "") };
-    if (score !== null) {
-      rec.score = clampScore(score);
-      if (Number.isFinite(r?.pos)) rec.pos = r.pos;
-    }
+    const rec = { comment: "" };
     const sm = metaOf(r?.scoreBy, r?.scoreAt), cm = metaOf(r?.commentBy, r?.commentAt);
-    if (sm.at !== null) { rec.scoreBy = sm.by; rec.scoreAt = sm.at; }
-    else if (score !== null) { rec.scoreBy = ""; rec.scoreAt = 0; }
-    if (cm.at !== null) { rec.commentBy = cm.by; rec.commentAt = cm.at; }
-    else if (rec.comment) { rec.commentBy = ""; rec.commentAt = 0; }
+    if (sm.at !== null) {
+      if (Number.isFinite(r?.score)) { rec.score = clampScore(r.score); if (Number.isFinite(r?.pos)) rec.pos = r.pos; }
+      rec.scoreBy = sm.by; rec.scoreAt = sm.at;
+    }
+    if (cm.at !== null) { rec.comment = String(r?.comment ?? ""); rec.commentBy = cm.by; rec.commentAt = cm.at; }
     const bm = metaOf(r?.bonusBy, r?.bonusAt);   // 가감점: 값(없으면 0으로 취급), 입력자, 입력 시각
     if (bm.at !== null) { if (Number.isFinite(r?.bonus) && clampBonus(r.bonus) !== 0) rec.bonus = clampBonus(r.bonus); rec.bonusBy = bm.by; rec.bonusAt = bm.at; }
     const am = metaOf(r?.assigneeBy, r?.assigneeAt);   // 담당 평가자: 값, 지정한 사람, 지정 시각
     if (am.at !== null) { rec.assignee = String(r?.assignee ?? "").slice(0, 100); rec.assigneeBy = am.by; rec.assigneeAt = am.at; }
     const tm = metaOf(r?.tagsBy, r?.tagsAt);   // 태그: 전체를 하나의 문자열로 ("태그1, 태그2")
     if (tm.at !== null) { rec.tags = joinTags(parseTags(r?.tags)); rec.tagsBy = tm.by; rec.tagsAt = tm.at; }
-    const paths = x => [...new Set((Array.isArray(x) ? x : (x ? [x] : [])).filter(v => typeof v === "string" && v).map(v => v.slice(0, 1000)))];
+    const paths = x => [...new Set((Array.isArray(x) ? x : []).filter(v => typeof v === "string" && v).map(v => v.slice(0, 1000)))];
     const vm = metaOf(r?.coverBy, r?.coverAt);   // 대표 썸네일: 노란 점을 붙인 파일 경로 집합 (순서 없음 → 경로순으로 정리)
     const om = metaOf(r?.orderBy, r?.orderAt);   // 파일 순서: 평가 대상 안 파일 경로를 보여 줄 순서대로 (목록에 없는 파일은 기본 순서로 뒤에)
     if (om.at !== null) { rec.order = paths(r?.order).slice(0, 5000); rec.orderBy = om.by; rec.orderAt = om.at; }
-    else if (vm.at !== null && paths(r?.cover).length) { rec.order = paths(r?.cover); rec.orderBy = vm.by; rec.orderAt = vm.at; }   // v1.03까지: 대표 썸네일 지정 순서가 곧 파일 순서였다
     if (vm.at !== null) { rec.cover = paths(r?.cover).slice(0, 500).sort(); rec.coverBy = vm.by; rec.coverAt = vm.at; }
     const dm = metaOf(r?.descBy, r?.descAt);   // 파일 설명: [파일 경로, 설명] 짝 목록 (경로순)
     if (dm.at !== null) { rec.desc = canonDesc(r?.desc); rec.descBy = dm.by; rec.descAt = dm.at; }
@@ -875,7 +865,7 @@ async function undo() {
 let commentUndoFor = null;   // 코멘트는 한 칸에 이어서 입력한 내용을 한 번에 되돌린다
 let descUndoFor = null;      // 파일 설명도 같은 파일에 이어서 입력한 내용을 한 번에 되돌린다
 /* 이 PC에 폴더가 없어도 평가 기록이 있는 평가 대상은 목록·순위표·엑셀에 포함한다 (빨간색 · 미디어 누락) */
-const hasData = r => !!r && ["score", "bonus", "comment", "tags", "assignee", "cover", "order", "desc"].some(f => Number.isFinite(r[f + "At"])) || Number.isFinite(r?.score);
+const hasData = r => !!r && ["score", "bonus", "comment", "tags", "assignee", "cover", "order", "desc"].some(f => Number.isFinite(r[f + "At"]));
 const isMissing = name => !folders.has(name);
 function allNames() {
   const names = [...folders.keys()];
@@ -2590,12 +2580,11 @@ try { descFont = +localStorage.getItem("pickboard.descFont") || 13; } catch {}
 descFont = setDescFont(descFont, true);
 $("descFontDown").onclick = () => { descFont = setDescFont(descFont - 1); };
 $("descFontUp").onclick = () => { descFont = setDescFont(descFont + 1); };
-/* 위치는 미디어(파일)마다 따로 기억한다 (이 브라우저의 자료 폴더 설정, 평가 파일에는 들어가지 않음).
-   v1.03에서 평가 대상 단위로 기억한 값은 그 평가 대상의 파일들에 기본값으로 쓴다 */
+/* 위치는 미디어(파일)마다 따로 기억한다 (이 브라우저의 자료 폴더 설정, 평가 파일에는 들어가지 않음) */
 const descPosKey = (name, path) => name + "\u0000" + path;
 const descPosOf = (name, path) => {
   const m = project?.descPos instanceof Map ? project.descPos : null;
-  const v = m && (m.get(descPosKey(name, path)) ?? m.get(name));
+  const v = m && m.get(descPosKey(name, path));
   return DESC_POS.includes(v) ? v : "right";
 };
 $("descPos").onchange = () => {
@@ -3684,7 +3673,7 @@ async function mergeFrom(file) {
 };
 
 /* CSV: 평가 카드에 실제로 보이는 썸네일 5칸 (직접 지정한 것 + 자동으로 채운 것) */
-const thumbCells = n => { const m = isMissing(n) ? (orderOf(n).length ? orderOf(n) : coversOf(n)) : mediaOf(folders.get(n) || [], n).map(f => f.path); return Array.from({ length: COVER_MAX }, (_, i) => m[i] ?? ""); };
+const thumbCells = n => { const m = isMissing(n) ? orderOf(n) : mediaOf(folders.get(n) || [], n).map(f => f.path); return Array.from({ length: COVER_MAX }, (_, i) => m[i] ?? ""); };
 /* 오프라인 PickBoard: 이 페이지의 원래 HTML을 PickBoard_v버전.html 하나로 내려받는다(도움말은 넣지 않음).
    받은 파일에서는 도움말 링크가 온라인 도움말 주소를 열도록 바꾸고, 오프라인 PickBoard 버튼은 숨긴다 */
 const ONLINE_MANUAL = "https://lswsox.github.io/PickBoard/PickBoard_manual.html";
