@@ -304,7 +304,9 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #mediaPos{font-weight:600;min-width:56px;text-align:center}
 #mediaName{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;min-width:0}
 #mediaRes{color:#8b95a1;font-size:12px;white-space:nowrap;flex:1 0 auto;min-width:0;font-variant-numeric:tabular-nums}
-#mediaRes:not(:empty)::before{content:"· "}
+#mediaName{display:none}   /* 파일 이름은 파일 목록에 보이므로 숨김. 파일 목록이 없는 전체 화면에서만 보인다 */
+#paneDetail:fullscreen #mediaName{display:inline}
+#paneDetail:fullscreen #mediaRes:not(:empty)::before{content:"· "}
 #files{display:flex;gap:4px;flex-wrap:wrap;padding:6px;border-bottom:1px solid var(--line);max-height:64px;overflow:auto}
 #files:empty{display:none}
 #files button{padding:2px 8px;font-size:12px}
