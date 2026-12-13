@@ -126,6 +126,7 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .tieHead{position:relative;z-index:1;width:var(--cardw);display:flex;align-items:center;gap:6px;margin:2px 0 6px;color:color-mix(in srgb,var(--tc) 70%,#000);font-weight:bold;font-size:12px;line-height:18px;--tc:#b8bec8}
 #tieFloat{position:absolute;left:8px;z-index:3;margin:0;padding:2px 0;background:color-mix(in srgb,var(--tc) 18%,#fff);border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.15);pointer-events:none}
 #tieFloat .tieNote{pointer-events:none}
+#tieFloat[hidden]{display:none}
 .tieHead>.tl{height:2px;background:var(--tc);flex:0 0 14px}
 .tieHead>.tl.grow{flex:1}
 .tieHead.bucket{color:#6b7280}
