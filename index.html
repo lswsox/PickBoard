@@ -123,6 +123,8 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #board>.card{position:relative;z-index:1}
 #tieBands{position:absolute;inset:0;pointer-events:none;z-index:0}
 .tieBand{position:absolute;left:1px;border-radius:11px;border-left:5px solid var(--tc);background:color-mix(in srgb,var(--tc) 16%,transparent)}
+.tieHead{position:relative;z-index:1;width:var(--cardw);display:flex;align-items:center;gap:8px;margin:2px 0 6px;color:color-mix(in srgb,var(--tc) 70%,#000);font-weight:bold;font-size:12px;line-height:18px}
+.tieHead::before,.tieHead::after{content:"";flex:1;height:2px;background:var(--tc)}
 .card.moving{position:relative;z-index:2;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .ctop{display:flex;align-items:center;gap:8px;min-width:0}
 .handle{cursor:grab;color:var(--sub);font-size:18px;line-height:1;padding:2px 4px;user-select:none}
@@ -186,6 +188,10 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .ccomment:focus{outline:2px solid var(--accent);outline-offset:-1px}
 /* 코멘트 칸 앞의 태그 칩: 보여주기만 하고, 누르면 태그 관리 창. 코멘트 첫 줄은 마지막 칩 뒤부터 시작 */
 .cwrap{position:relative}
+/* 코멘트가 없을 때: 코멘트 칸을 숨기고 태그 칩 줄만 (높이가 줄어 한 화면에 카드가 더 보인다) */
+.card.noComment .ccomment,.card.noComment .cchip.cadd,.card.noComment.noTags .cwrap{display:none}
+.card.noComment .cchipsClip{position:static;overflow:visible;pointer-events:auto}
+.card.noComment .cchips{position:static;row-gap:3px!important;top:auto!important;padding:1px 0}
 .cchipsClip{position:absolute;inset:1px;overflow:hidden;pointer-events:none;border-radius:5px;z-index:1}
 .cchips{position:absolute;left:6px;right:6px;top:4px;display:flex;flex-wrap:wrap;column-gap:3px}
 .cchip{pointer-events:auto;cursor:pointer;font-size:11px;line-height:15px;height:17px;box-sizing:border-box;padding:0 6px;border-radius:10px;background:#ffe066;color:#000;border:1px solid #e0b800;font-weight:600;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -1431,7 +1437,11 @@ function buildCard(name) {
     : el("div", { className: "nomedia", textContent: "파일 없음" });
   const comment = el("textarea", { className: "ccomment", placeholder: "코멘트 입력", ariaLabel: name + " 코멘트" });
   comment.onfocus = () => { if (current !== name) select(name); };
-  comment.onblur = () => { if (commentUndoFor === name) commentUndoFor = null; };
+  comment.onblur = () => {
+    if (commentUndoFor === name) commentUndoFor = null;
+    const card = cards.get(name);
+    if (card) setTimeout(() => setCommentShown(card, name), 0);
+  };
   comment.oninput = () => {
     const who = requireEvaluator();
     if (!who) { comment.value = record(name)?.comment || ""; return; }
@@ -1472,7 +1482,7 @@ function layoutChips(card) {
   const { comment, chips } = card.refs;
   if (!comment.clientWidth) return;   // 아직 화면에 배치되지 않음 (배치되면 chipObserver가 다시 부른다)
   const L = parseFloat(getComputedStyle(comment).lineHeight) || 19.5;
-  const list = chips.children;
+  const list = [...chips.children].filter(c => c.offsetWidth);   // 숨긴 칩([✎ 코멘트])은 빼고
   if (!list.length) { comment.style.textIndent = ""; comment.style.paddingTop = ""; return; }
   const h = list[0].offsetHeight;
   chips.style.rowGap = Math.max(0, L - h) + "px";
@@ -1500,6 +1510,7 @@ function updateCard(card, name, rank) {
   if (bonusInput.parentElement) bonusInput.parentElement.title = bonusInput.title;   // 잠긴 칸은 툴팁이 안 뜰 수 있어 감싼 칸에도
   total.textContent = totalOf(name) === null ? "" : fmt(totalOf(name));
   if (document.activeElement !== comment) comment.value = record(name)?.comment || "";
+  setCommentShown(card, name);
   comment.title = metaTitle(name);
   const tags = tagsOf(name), sig = tags.join("\u0001");
   if (card.refs.tagSig !== sig) {
@@ -1517,6 +1528,16 @@ function updateCard(card, name, rank) {
   markAiCard(name);
   card.classList.toggle("unscored", scoreOf(name) === null);   // 미평가 카드는 회색
   markViewing(card, name);
+}
+/* 선택한 카드는 언제나 코멘트 칸을 연다. 선택하지 않은 카드는 코멘트가 없으면 접는다
+   (태그가 있으면 태그 줄만, 없으면 줄 없음) — 세로로 카드를 더 많이 보기 위함 */
+function setCommentShown(card, name) {
+  const { comment } = card.refs;
+  card.classList.toggle("noTags", !tagsOf(name).length);
+  const hide = !comment.value.trim() && name !== current && document.activeElement !== comment;
+  if (card.classList.contains("noComment") === hide) return;
+  card.classList.toggle("noComment", hide);
+  if (!hide) layoutChips(card);
 }
 function cardFor(name, rank) {
   if (!cards.has(name)) cards.set(name, buildCard(name));
@@ -1553,25 +1574,36 @@ const TIE_COLORS = ["#f59e0b", "#10b981", "#8b5cf6", "#ef4444", "#0ea5e9"];
 function layoutTieBands() {
   const box = $("tieBands");
   if (!box) return;
-  const list = [...$("board").children].filter(c => c.classList.contains("card") && !c.classList.contains("unscored"));
-  const bands = [];
-  let i = 0, g = 0;
-  while (i < list.length) {
+  const board = $("board");
+  const list = [...board.children].filter(c => c.classList.contains("card") && !c.classList.contains("unscored"));
+  const groups = [];
+  for (let i = 0; i < list.length;) {
     const t = totalOf(list[i].dataset.name);
     let j = i;
     while (j + 1 < list.length && totalOf(list[j + 1].dataset.name) === t) j++;
-    if (j > i) {
-      const a = list[i], b = list[j];
-      const band = el("div", { className: "tieBand", title: `${fmt(t)}점 동점 ${j - i + 1}개` });
-      band.style.setProperty("--tc", TIE_COLORS[g++ % TIE_COLORS.length]);
-      band.style.top = (a.offsetTop - 3) + "px";
-      band.style.height = (b.offsetTop + b.offsetHeight - a.offsetTop + 6) + "px";
-      band.style.width = (a.offsetLeft + a.offsetWidth + 5) + "px";
-      bands.push(band);
-    }
+    if (j > i) groups.push({ t, a: list[i], b: list[j], n: j - i + 1 });
     i = j + 1;
   }
-  box.replaceChildren(...bands);
+  // 묶음 머리줄(구분선 + 동점 점수): 묶음 구성이 바뀔 때만 다시 넣는다 (ResizeObserver 반복 호출 방지)
+  const key = groups.map(g => g.a.dataset.name + "|" + g.t + "|" + g.n).join("/");
+  if (box.dataset.key !== key) {
+    board.querySelectorAll(".tieHead").forEach(h => h.remove());
+    groups.forEach((g, k) => {
+      const h = el("div", { className: "tieHead", textContent: `${fmt(g.t)}점 · 동점 ${g.n}개` });
+      h.style.setProperty("--tc", TIE_COLORS[k % TIE_COLORS.length]);
+      g.a.before(h);
+    });
+    box.dataset.key = key;
+  }
+  box.replaceChildren(...groups.map((g, k) => {
+    const h = g.a.previousElementSibling, top = h.offsetTop - 3;
+    const band = el("div", { className: "tieBand" });
+    band.style.setProperty("--tc", TIE_COLORS[k % TIE_COLORS.length]);
+    band.style.top = top + "px";
+    band.style.height = (g.b.offsetTop + g.b.offsetHeight - top + 3) + "px";
+    band.style.width = (g.a.offsetLeft + g.a.offsetWidth + 5) + "px";
+    return band;
+  }));
 }
 new ResizeObserver(() => layoutTieBands()).observe($("board"));
 
@@ -2793,9 +2825,15 @@ async function swapPreview(node, seq, url) {
 
 function select(name, item, keepSelection) {
   const changed = name !== current, explicit = !!item;   // explicit: 특정 파일을 골라서 연 경우 (썸네일 클릭 등)
+  const prev = current;
   current = name;
   if (!keepSelection) { selected = new Set([name]); anchor = name; }
   for (const [n, c] of cards) c.setAttribute("aria-current", n === name);
+  if (changed) {   // 코멘트 칸 열고 접기: 새로 선택한 카드가 화면에서 제자리에 머물도록 스크롤을 맞춘다
+    const sc = $("boardScroll"), nc = cards.get(name), y0 = nc?.isConnected ? nc.getBoundingClientRect().top : null;
+    for (const n of [prev, name]) { const c = n && cards.get(n); if (c) setCommentShown(c, n); }
+    if (y0 !== null) sc.scrollTop += nc.getBoundingClientRect().top - y0;
+  }
   updateSelectionUI();
   if (changed) {
     rescanOne(name);   // 이 평가 대상 폴더만 다시 읽어 바뀐 파일이 있으면 반영 (비동기)
