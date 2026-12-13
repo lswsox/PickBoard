@@ -548,7 +548,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
       <div id="descSplit" title="끌어서 설명 칸 크기 조절 (더블클릭: 기본 크기)"></div>
       <div id="descBox" hidden>
         <div class="descHead"><span class="paneLabel">파일 설명</span><span id="descMeta"></span><span class="descFontBtns"><button id="descFontDown" title="설명 글자 작게 (모든 평가 대상에 공통)">A−</button><button id="descFontUp" title="설명 글자 크게 (모든 평가 대상에 공통)">A+</button></span><label class="descPosL" title="설명 칸의 위치 (평가 대상마다 따로 기억)">위치 <select id="descPos"><option value="right">오른쪽</option><option value="left">왼쪽</option><option value="above">위쪽</option><option value="below">아래쪽</option></select></label><button id="descClose" title="파일 설명 칸 닫기 (위쪽 [✎ 파일 설명] 버튼으로 다시 열기)">×</button></div>
-        <textarea id="descInput" maxlength="2000" placeholder="지금 보고 있는 파일에 대한 설명 (입력 즉시 저장)" aria-label="파일 설명"></textarea>
+        <textarea id="descInput" maxlength="20000" placeholder="지금 보고 있는 파일에 대한 설명 (입력 즉시 저장)" aria-label="파일 설명"></textarea>
       </div>
     </div>
   </section>
@@ -604,6 +604,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <p>순위표를 엑셀에서 볼 수 있는 결과표(CSV)로 저장합니다.</p>
   <p class="csvWarn">⚠ 이 파일은 PickBoard로 다시 불러올 수 없습니다.</p>
   <p>평가를 보관하거나, 다른 PC로 옮기거나, 다른 평가자와 합치려면 <b>[평가 내보내기]</b>로 저장하세요.</p>
+  <label style="display:flex;align-items:center;gap:6px;margin:10px 0 2px"><input type="checkbox" id="csvDesc"> 파일 설명 포함 <span class="mgNote">(설명이 길면 엑셀 한 칸에 다 들어가지 않을 수 있음)</span></label>
   <div class="dlgBtns"><button id="csvCancel">취소</button><button id="csvToExport">평가 내보내기로 저장</button><button id="csvOk" class="primary">엑셀 결과표 저장</button></div>
 </dialog>
 
@@ -790,7 +791,7 @@ function canonDesc(x) {
   const m = new Map();
   for (const p of pairs) {
     if (!Array.isArray(p) || typeof p[0] !== "string" || !p[0]) continue;
-    const text = String(p[1] ?? "").slice(0, 2000);
+    const text = String(p[1] ?? "").slice(0, 20000);
     if (text.trim()) m.set(p[0].slice(0, 1000), text); else m.delete(p[0]);
   }
   return [...m].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0).slice(0, 2000);
@@ -3595,7 +3596,7 @@ $("offOk").onclick = () => {
   $("offDlg").close();
   say(`PickBoard_v${VERSION}.html을 다운로드 폴더에 내려받았습니다. 이 파일은 평가 기록을 이 사이트와 따로 저장합니다.`);
 };
-$("btnCsv").onclick = () => $("csvDlg").showModal();   // 결과표는 다시 불러올 수 없으므로 저장 전에 창으로 확실히 알린다
+$("btnCsv").onclick = () => { $("csvDesc").checked = false; $("csvDlg").showModal(); };   // 결과표는 다시 불러올 수 없으므로 저장 전에 창으로 확실히 알린다  (파일 설명은 기본으로 빼고 저장)
 $("csvCancel").onclick = () => $("csvDlg").close();
 $("csvToExport").onclick = () => { $("csvDlg").close(); $("btnExport").click(); };
 $("csvOk").onclick = async () => {
@@ -3606,6 +3607,7 @@ $("csvOk").onclick = async () => {
   };
   const { ranked, unscored, rankOf } = ranking();
     const lines = [["순위", "평가 대상", "점수(100)", "가감점", "합계", "등급", "상태", "자료 폴더", "담당자", "코멘트", "점수 입력자", "점수 입력 시각", "가감점 입력자", "가감점 입력 시각", "코멘트 입력자", "코멘트 입력 시각", "태그", "태그 입력자", "태그 입력 시각", "대표 썸네일 1", "대표 썸네일 2", "대표 썸네일 3", "대표 썸네일 4", "대표 썸네일 5", "대표 썸네일 직접 지정", "대표 썸네일 지정자", "대표 썸네일 지정 시각", "파일 설명", "파일 설명 입력자", "파일 설명 입력 시각"]];
+  const withDesc = $("csvDesc").checked;
   const iso = at => Number.isFinite(at) && at ? new Date(at).toLocaleString("sv-SE") : "";
   for (const n of [...ranked, ...unscored]) {
     const s = scoreOf(n), r = record(n), t = totalOf(n);
@@ -3613,6 +3615,7 @@ $("csvOk").onclick = async () => {
       r?.scoreBy ?? "", iso(r?.scoreAt), r?.bonusBy ?? "", iso(r?.bonusAt), r?.commentBy ?? "", iso(r?.commentAt), r?.tags ?? "", r?.tagsBy ?? "", iso(r?.tagsAt), ...thumbCells(n), (isMissing(n) ? coversOf(n) : coversOf(n).filter(p => (folders.get(n) || []).some(f => f.path === p))).length ? "예" : "아니요", r?.coverBy ?? "", iso(r?.coverAt),
       shownDesc(n).map(([p, t]) => `${p}: ${t.replace(/\s*\n\s*/g, " ")}`).join(" / "), r?.descBy ?? "", iso(r?.descAt)]);
   }
+  if (!withDesc) for (const l of lines) l.splice(-3);   // 파일 설명 세 열(설명, 입력자, 시각)을 뺀다
   const saved = await saveAs(`pickboard_순위표_${stamp()}.csv`, "﻿" + lines.map(l => l.map(cell).join(",")).join("\r\n"), "text/csv;charset=utf-8", "엑셀용 순위표 (CSV)", ".csv");
   if (!saved) return;   // 저장 창에서 취소하면 안내 창을 그대로 둔다
   $("csvDlg").close();
