@@ -485,13 +485,13 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
     <button id="btnFile" type="button" aria-haspopup="menu" aria-expanded="false" title="평가 데이터·평가 기준 파일의 저장과 불러오기, 엑셀 결과표 저장 등">파일 ▾</button>
     <div id="fileMenu" class="fmenu" role="menu" hidden>
       <div class="fsec">평가 데이터</div>
-      <button id="btnExport" disabled title="다른 평가자와 합치기(병합)·백업용 평가 데이터 파일(JSON)로 저장합니다">평가 내보내기<small>JSON 저장</small></button>
-      <button id="btnImport" disabled title="평가 데이터 파일로 현재 평가를 모두 바꿉니다 (백업 복원)">평가 가져오기<small>백업 복원</small></button>
+      <button id="btnExport" disabled title="평가는 이 브라우저에 자동 저장됩니다.&#10;이 버튼은 백업·다른 PC로 옮기기·다른 평가자와 합치기(병합)용 평가 파일(JSON)로 저장합니다.">평가 저장<small>JSON 파일</small></button>
+      <button id="btnImport" disabled title="평가 파일(JSON)로 현재 평가를 모두 바꿉니다 (백업 복원·다른 PC에서 이어 하기)">평가 불러오기<small>백업 복원</small></button>
       <button id="btnMerge" disabled title="다른 평가자의 평가 데이터 파일을 현재 평가에 합칩니다">평가 병합하기<small>다른 평가자와 합치기</small></button>
       <hr>
-      <div class="fsec">평가 기준</div>
-      <button id="btnCritSave" disabled title="평가 기준 파일로 저장합니다 (pickboard_기준_날짜.json)&#10;5점 구간별 평가 기준 문구와 이 폴더의 태그 이름 목록이 들어갑니다. 점수·코멘트 같은 평가 기록은 들어가지 않습니다.&#10;새 PC나 다음 평가에서 [기준 불러오기]로 그대로 이어 쓸 수 있습니다.">기준 저장<small>기준 문구·태그</small></button>
-      <button id="btnCritLoad" disabled title="평가 기준 파일(또는 평가 내보내기 JSON)에서 5점 구간별 평가 기준 문구와 태그 이름을 불러옵니다.&#10;불러올 항목을 고르는 창이 먼저 뜹니다. 점수·코멘트 같은 평가 기록은 바뀌지 않습니다.&#10;기준 문구는 불러온 것으로 바뀌고, 태그 이름은 태그 관리 창의 '기존 태그에서 고르기' 목록에 더해집니다.">기준 불러오기<small>기준 문구·태그</small></button>
+      <div class="fsec">평가 기준과 태그</div>
+      <button id="btnCritSave" disabled title="평가 기준 파일로 저장합니다 (pickboard_기준_날짜.json)&#10;5점 구간별 평가 기준 문구와 이 폴더의 태그 이름 목록이 들어갑니다. 점수·코멘트 같은 평가 기록은 들어가지 않습니다.&#10;새 PC나 다음 평가에서 [기준·태그 불러오기]로 그대로 이어 쓸 수 있습니다.">기준·태그 저장<small>JSON 파일</small></button>
+      <button id="btnCritLoad" disabled title="평가 기준 파일(또는 평가 파일)에서 5점 구간별 평가 기준 문구와 태그 이름을 불러옵니다.&#10;불러올 항목을 고르는 창이 먼저 뜹니다. 점수·코멘트 같은 평가 기록은 바뀌지 않습니다.&#10;기준 문구는 불러온 것으로 바뀌고, 태그 이름은 태그 관리 창의 '기존 태그에서 고르기' 목록에 더해집니다.">기준·태그 불러오기<small>새 PC·다음 평가</small></button>
       <hr>
       <button id="btnCsv" class="excel" disabled title="순위표를 엑셀에서 볼 수 있는 결과표(CSV)로 저장합니다. PickBoard로 다시 불러올 수 없습니다.">📊 엑셀로 저장<small>결과표 CSV</small></button>
       <button id="btnOffline" title="인터넷 없이 쓸 수 있는 PickBoard 파일을 내려받습니다">⬇ 오프라인 PickBoard</button>
@@ -509,7 +509,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <input type="file" id="mergeFile" accept=".json,application/json" hidden>
   <input type="file" id="critFile" accept=".json,application/json" hidden>
 </header>
-<div id="privWarn" hidden><span>⚠️ <b>시크릿(InPrivate) 창으로 보입니다.</b> 이 창을 닫으면 브라우저에 저장된 평가가 모두 사라집니다. 일반 창에서 PickBoard를 여세요. 계속 쓰려면 수시로 [평가 내보내기]로 백업하세요.</span><button id="privClose" class="small" title="경고 닫기">닫기</button></div>
+<div id="privWarn" hidden><span>⚠️ <b>시크릿(InPrivate) 창으로 보입니다.</b> 이 창을 닫으면 브라우저에 저장된 평가가 모두 사라집니다. 일반 창에서 PickBoard를 여세요. 계속 쓰려면 수시로 [평가 저장]으로 백업하세요.</span><button id="privClose" class="small" title="경고 닫기">닫기</button></div>
 <div id="status"><span class="statusLeft"><button id="btnToggleList" class="small on" title="평가 리스트 숨기기/보이기">◀ 평가 리스트</button><span id="folderTag" hidden></span><span id="msg">[자료 폴더 지정]을 눌러 평가 대상 폴더들이 들어 있는 루트 폴더를 선택하세요.</span></span><span id="saved"></span></div>
 <div id="loading" hidden><progress id="prog"></progress><span id="loadText"></span></div>
 <main id="main">
@@ -609,7 +609,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <p><b id="oldNew"></b> 폴더를 엽니다. 지금까지 쓰던 자료 폴더와 다른 폴더입니다.<br>이 브라우저에는 아래 자료 폴더의 평가 기록이 남아 있습니다.</p>
   <ul id="oldList"></ul>
   <p><b>이전 평가를 모두 지우고 새로 시작할까요?</b></p>
-  <div class="mgNote oldNote">· <b>백업하고 지우기</b> — 위 목록의 평가를 모두(지금 여는 폴더의 예전 평가 포함) 백업 파일(.json)로 내려받은 뒤 지우고, 빈 상태에서 시작합니다. 필요하면 그 폴더를 지정한 뒤 [평가 가져오기]로 되살릴 수 있습니다.<br>· <b>남겨 두기</b> — 아무것도 지우지 않습니다. 지금 여는 폴더에 예전 평가가 있으면 그대로 이어지고, 다른 폴더의 평가와 섞이지 않습니다.</div>
+  <div class="mgNote oldNote">· <b>백업하고 지우기</b> — 위 목록의 평가를 모두(지금 여는 폴더의 예전 평가 포함) 백업 파일(.json)로 내려받은 뒤 지우고, 빈 상태에서 시작합니다. 필요하면 그 폴더를 지정한 뒤 [평가 불러오기]로 되살릴 수 있습니다.<br>· <b>남겨 두기</b> — 아무것도 지우지 않습니다. 지금 여는 폴더에 예전 평가가 있으면 그대로 이어지고, 다른 폴더의 평가와 섞이지 않습니다.</div>
   <div class="dlgBtns"><button id="oldCancel">취소</button><button id="oldKeep">남겨 두기</button><button id="oldDel" class="primary">백업하고 지우기</button></div>
 </dialog>
 
@@ -618,7 +618,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <p>이 브라우저에 아래 자료 폴더의 평가 기록이 남아 있습니다.</p>
   <ul id="clrList"></ul>
   <p><b>모두 지울까요? 되돌릴 수 없습니다.</b> 자료 폴더의 파일은 지우지 않습니다.</p>
-  <div class="mgNote">· <b>백업하고 지우기</b> — 폴더마다 백업 파일(.json)을 다운로드 폴더에 내려받은 뒤 지웁니다. 나중에 그 폴더를 열고 [평가 가져오기]로 되살릴 수 있습니다.<br>· <b>백업 없이 지우기</b> — 공용 PC처럼 평가 파일을 남기면 안 될 때 씁니다.</div>
+  <div class="mgNote">· <b>백업하고 지우기</b> — 폴더마다 백업 파일(.json)을 다운로드 폴더에 내려받은 뒤 지웁니다. 나중에 그 폴더를 열고 [평가 불러오기]로 되살릴 수 있습니다.<br>· <b>백업 없이 지우기</b> — 공용 PC처럼 평가 파일을 남기면 안 될 때 씁니다.</div>
   <div class="dlgBtns"><button id="clrCancel">취소</button><button id="clrNoBak" class="danger">백업 없이 지우기</button><button id="clrBak" class="primary">백업하고 지우기</button></div>
 </dialog>
 
@@ -635,7 +635,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <h3>⬇ 오프라인 PickBoard</h3>
   <p>PickBoard 파일 하나(<b id="offName"></b>)를 다운로드 폴더에 내려받습니다. 인터넷이 없어도 이 파일을 Chrome·Edge로 열면 그대로 쓸 수 있습니다. 도움말은 인터넷이 연결되어 있을 때 온라인 도움말로 열립니다.</p>
   <p class="csvWarn">⚠ 오프라인 파일과 이 사이트는 평가 기록을 따로 저장합니다.</p>
-  <p>한쪽에서 입력한 평가를 다른 쪽에서 이어서 하려면 <b>[평가 내보내기]</b> → <b>[평가 가져오기]</b>로 옮기세요.</p>
+  <p>한쪽에서 입력한 평가를 다른 쪽에서 이어서 하려면 <b>[평가 저장]</b> → <b>[평가 불러오기]</b>로 옮기세요.</p>
   <div class="dlgBtns"><button id="offCancel">취소</button><button id="offOk" class="primary">내려받기</button></div>
 </dialog>
 
@@ -643,13 +643,13 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <h3>📊 엑셀로 저장</h3>
   <p>순위표를 엑셀에서 볼 수 있는 결과표(CSV)로 저장합니다.</p>
   <p class="csvWarn">⚠ 이 파일은 PickBoard로 다시 불러올 수 없습니다.</p>
-  <p>평가를 보관하거나, 다른 PC로 옮기거나, 다른 평가자와 합치려면 <b>[평가 내보내기]</b>로 저장하세요.</p>
+  <p>평가를 보관하거나, 다른 PC로 옮기거나, 다른 평가자와 합치려면 <b>[평가 저장]</b>으로 저장하세요.</p>
   <label style="display:flex;align-items:center;gap:6px;margin:10px 0 2px"><input type="checkbox" id="csvDesc"> 파일 설명 포함 <span class="mgNote">(설명이 길면 엑셀 한 칸에 다 들어가지 않을 수 있음)</span></label>
-  <div class="dlgBtns"><button id="csvCancel">취소</button><button id="csvToExport">평가 내보내기로 저장</button><button id="csvOk" class="primary">엑셀 결과표 저장</button></div>
+  <div class="dlgBtns"><button id="csvCancel">취소</button><button id="csvToExport">평가 저장 (JSON)</button><button id="csvOk" class="primary">엑셀 결과표 저장</button></div>
 </dialog>
 
 <dialog id="critDlg">
-  <h3>기준 불러오기</h3>
+  <h3>기준·태그 불러오기</h3>
   <p id="critFileName" class="mgNote"></p>
   <label><input type="checkbox" id="critUseNotes"><span><b id="critNotesHead"></b><br><span id="critNotes" class="critSub"></span></span></label>
   <label><input type="checkbox" id="critUseTags"><span><b id="critTagsHead"></b><span id="critTags"></span></span></label>
@@ -670,7 +670,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
 </dialog>
 
 <dialog id="exportDlg">
-  <h3>평가 내보내기</h3>
+  <h3>평가 저장</h3>
   <div class="mgNote">체크한 담당자 <b>또는</b> 체크한 평가자에 하나라도 해당하는 평가 대상의 평가를 모두 내보냅니다. 처음에는 평가 리스트의 현재 필터가 적용되어 있습니다.</div>
   <div class="exGrid">
     <fieldset><legend>담당자</legend><div id="exAsg" class="exList"></div>
@@ -680,7 +680,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   </div>
   <div id="exCount"></div>
   <div class="box warnNote">🔐 <b>공용 PC에서 쓰셨나요?</b> 내보낸 뒤에도 평가는 이 브라우저에 그대로 남아 다음 사용자가 볼 수 있습니다. 작업을 마쳤으면 내보낸 파일을 챙긴 뒤 상단의 [평가 초기화]로 지우세요.</div>
-  <div class="dlgBtns"><button id="exCancel">취소</button><button id="exOk" class="primary">내보내기</button></div>
+  <div class="dlgBtns"><button id="exCancel">취소</button><button id="exOk" class="primary">저장</button></div>
 </dialog>
 
 <dialog id="mergeDlg">
@@ -765,7 +765,7 @@ async function save() {
     await tx("readwrite", s => s.put(project));
     $("saved").textContent = "브라우저에 저장됨 " + new Date().toLocaleTimeString("ko-KR");
   } catch (e) {
-    say("저장 실패: " + e.message + " — [평가 내보내기]로 백업하세요.", true);
+    say("저장 실패: " + e.message + " — [평가 저장]으로 백업하세요.", true);
   }
 }
 
@@ -843,7 +843,7 @@ function canonDesc(x) {
 const descMap = name => new Map(record(name)?.desc || []);
 const record = name => Object.hasOwn(project.data.candidates, name) ? project.data.candidates[name] : null;
 /* 되돌리기(Ctrl+Z): 평가를 바꾸기 직전의 평가 데이터 전체를 최근 50건까지 기억한다.
-   병합·가져오기·초기화·폴더 열기를 하면 비운다 (그 작업 이전으로는 되돌리지 않음) */
+   병합·불러오기·초기화·폴더 열기를 하면 비운다 (그 작업 이전으로는 되돌리지 않음) */
 const undoStack = [];
 function pushUndo(label) {
   undoStack.push({ label, data: structuredClone(project.data) });
@@ -1780,7 +1780,7 @@ function tieHeadEl({ bk, tie }) {
   h.append(el("span", { className: "tl" }), el("span", { textContent: tie ? `${fmt(tie.t)}점 · 동점 ${tie.n}개` : `${fmt(bk)}점` }), el("span", { className: "tl grow" }));
   if (bk !== null) {
     const inp = el("input", { className: "tieNote", maxLength: 40, placeholder: "기준 입력", value: notesOf()[bk] || "",
-      title: `5점 구간별 주관적 평가 기준 입력 (${fmt(bk - 4.5)}~${fmt(bk)}점)\n이 점수대를 어떤 수준으로 볼지 평가자가 정해 두는 짧은 문구입니다. (예: 85 괜찮군, 90 Good)\n점수를 매길 때 기준이 흔들리지 않게 참고하는 용도이며, 점수·순위에는 영향을 주지 않습니다.\n클릭해서 입력 · Enter 저장 · Esc 취소 · 평가 내보내기(JSON)에 함께 저장됩니다.` });
+      title: `5점 구간별 주관적 평가 기준 입력 (${fmt(bk - 4.5)}~${fmt(bk)}점)\n이 점수대를 어떤 수준으로 볼지 평가자가 정해 두는 짧은 문구입니다. (예: 85 괜찮군, 90 Good)\n점수를 매길 때 기준이 흔들리지 않게 참고하는 용도이며, 점수·순위에는 영향을 주지 않습니다.\n클릭해서 입력 · Enter 저장 · Esc 취소 · 평가 파일(JSON)에 함께 저장됩니다.` });
     inp.onkeydown = e => {
       if (e.key === "Enter") inp.blur();
       else if (e.key === "Escape") { inp.value = notesOf()[bk] || ""; inp.blur(); }
@@ -3187,7 +3187,7 @@ initSplit($("split1"), "--c1");
 initSplit($("split2"), "--c2");
 loadWidths();
 
-/* ---------- 내보내기 / 가져오기 ---------- */
+/* ---------- 평가 저장 / 불러오기 ---------- */
 function download(filename, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   el("a", { href: url, download: filename }).click();
@@ -3225,7 +3225,7 @@ const stamp = () => {
   const d = new Date(), p = n => String(n).padStart(2, "0");
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
 };
-/* 평가 내보내기: 담당자·평가자를 골라 해당 평가 대상의 평가만 내보낸다 (평가 대상 단위) */
+/* 평가 저장: 담당자·평가자를 골라 해당 평가 대상의 평가만 내보낸다 (평가 대상 단위) */
 function exportBoxes(boxId, key) {
   const f = FILTERS[key], set = filterSets[key];
   const names = Object.keys(project.data.candidates);
@@ -3288,9 +3288,9 @@ $("exOk").onclick = async () => {
     JSON.stringify({ app: "PickBoard", version: VERSION, folderName: project.name, exportedBy: $("evaluator").value.trim(),
       exportedAt: new Date().toISOString(), partial, format: project.data.format, scoreNotes: project.data.scoreNotes, tagPool: project.data.tagPool, candidates }, null, 2),
     "application/json", "PickBoard 평가 파일", ".json");
-  if (!saved) return;   // 저장 창에서 취소하면 내보내기 창을 그대로 둔다
+  if (!saved) return;   // 저장 창에서 취소하면 평가 저장 창을 그대로 둔다
   $("exportDlg").close();
-  say(`평가 대상 ${names.length}개의 평가를 '${saved}'(으)로 내보냈습니다.` + (partial ? " (선택한 담당자·평가자 기준)" : "")
+  say(`평가 대상 ${names.length}개의 평가를 '${saved}'(으)로 저장했습니다.` + (partial ? " (선택한 담당자·평가자 기준)" : "")
     + " · 공용 PC라면 평가는 이 브라우저에도 남아 있어 다음 사용자가 볼 수 있습니다. 작업을 마쳤으면 [평가 초기화]로 지우세요.");
 };
 
@@ -3300,22 +3300,22 @@ async function importFrom(file) {
   try {
     const raw = await readPickBoardFile(file);
     const data = normalize(raw);
-    if (raw.partial && !confirm(`이 파일에는 일부 평가 대상(${Object.keys(data.candidates).length}개)의 평가만 들어 있습니다.\n가져오기를 하면 나머지 평가 대상의 평가는 모두 지워집니다. 합치려면 [평가 병합하기]를 쓰세요.\n그래도 가져올까요?`)) return;
+    if (raw.partial && !confirm(`이 파일에는 일부 평가 대상(${Object.keys(data.candidates).length}개)의 평가만 들어 있습니다.\n불러오기를 하면 나머지 평가 대상의 평가는 모두 지워집니다. 합치려면 [평가 병합하기]를 쓰세요.\n그래도 가져올까요?`)) return;
     if (!confirm(`현재 평가를 모두 지우고 가져온 파일(폴더: ${String(raw.folderName ?? "")}, 기록 ${Object.keys(data.candidates).length}건)로 바꿉니다.\n다른 평가자의 결과를 합치려면 [평가 병합하기]를 쓰세요. 계속할까요?`)) return;
     project.data = data; undoStack.length = 0;
     await save();
     dropCards();   // 대표 썸네일이 바뀌었을 수 있으므로 카드를 다시 만든다
     renderAll();
     const missingN = Object.entries(data.candidates).filter(([n, r]) => !folders.has(n) && hasData(r)).length;
-    say("평가를 가져왔습니다." + (missingN ? ` 이 PC에 폴더가 없는 평가 대상 ${missingN}개는 리스트에 빨간색으로 표시됩니다.` : ""), missingN > 0);
+    say("평가를 불러왔습니다." + (missingN ? ` 이 PC에 폴더가 없는 평가 대상 ${missingN}개는 리스트에 빨간색으로 표시됩니다.` : ""), missingN > 0);
   } catch (e) {
-    say("가져오기 실패: " + e.message, true);
+    say("불러오기 실패: " + e.message, true);
   }
 };
 
 async function readPickBoardFile(file) {
   const raw = JSON.parse(await file.text());
-  if (raw?.app === "PickBoard" && raw.kind === "criteria") throw new Error("평가 기준 파일입니다. 평가 기록이 없으므로 [파일 → 기준 불러오기]로 여세요.");
+  if (raw?.app === "PickBoard" && raw.kind === "criteria") throw new Error("평가 기준 파일입니다. 평가 기록이 없으므로 [파일 → 기준·태그 불러오기]로 여세요.");
   if (raw?.app !== "PickBoard" || typeof raw.candidates !== "object" || !raw.candidates) throw new Error("PickBoard에서 내보낸 파일이 아닙니다.");
   return raw;
 }
@@ -3706,15 +3706,15 @@ $("btnCritSave").onclick = async () => {
   const saved = await saveAs(`pickboard_기준_${stamp()}.json`,
     JSON.stringify({ app: "PickBoard", kind: "criteria", version: VERSION, savedBy: $("evaluator").value.trim(), savedAt: new Date().toISOString(), scoreNotes: notes, tags }, null, 2),
     "application/json", "PickBoard 평가 기준 파일", ".json");
-  if (saved) say(`평가 기준을 '${saved}'(으)로 저장했습니다. (기준 문구 ${Object.keys(notes).length}개 · 태그 ${tags.length}개)`);
+  if (saved) say(`평가 기준과 태그를 '${saved}'(으)로 저장했습니다. (기준 문구 ${Object.keys(notes).length}개 · 태그 ${tags.length}개)`);
 };
 $("btnCritLoad").onclick = async () => { const f = await openJson("critFile"); if (f) critFrom(f); };
 $("critFile").onchange = () => { const f = $("critFile").files[0]; $("critFile").value = ""; if (f) critFrom(f); };
 async function critFrom(file) {
   let raw;
-  try { raw = JSON.parse(await file.text()); } catch { return say("기준 불러오기 실패: JSON 파일이 아닙니다.", true); }
-  if (raw?.app !== "PickBoard") return say("기준 불러오기 실패: PickBoard에서 저장한 파일이 아닙니다.", true);
-  // 평가 기준 파일이면 그대로, 평가 내보내기 JSON이면 기준 문구와 평가 대상들의 태그 이름을 꺼낸다
+  try { raw = JSON.parse(await file.text()); } catch { return say("기준·태그 불러오기 실패: JSON 파일이 아닙니다.", true); }
+  if (raw?.app !== "PickBoard") return say("기준·태그 불러오기 실패: PickBoard에서 저장한 파일이 아닙니다.", true);
+  // 평가 기준 파일이면 그대로, 평가 저장 JSON이면 기준 문구와 평가 대상들의 태그 이름을 꺼낸다
   const notes = raw.scoreNotes && typeof raw.scoreNotes === "object" ? cleanNotes(raw.scoreNotes) : null;
   const tags = raw.kind === "criteria" ? cleanTagPool(raw.tags)
     : cleanTagPool([...(Array.isArray(raw.tagPool) ? raw.tagPool : []), ...Object.values(normalize(raw).candidates).flatMap(r => parseTags(r?.tags))]);
@@ -3736,7 +3736,7 @@ async function critFrom(file) {
   });
   const useN = ok && $("critUseNotes").checked, useT = ok && $("critUseTags").checked;
   if (!useN && !useT) return;
-  pushUndo("평가 기준 불러오기");
+  pushUndo("기준·태그 불러오기");
   if (useN) project.data.scoreNotes = notes;
   let added = 0;
   if (useT) {
@@ -3746,7 +3746,7 @@ async function critFrom(file) {
   }
   await save();
   refreshViews();
-  say("평가 기준을 불러왔습니다:" + (useN ? ` 기준 문구 ${nk.length}개` : "") + (useT ? ` · 새 태그 이름 ${added}개 (이미 있던 태그 ${tags.length - added}개)` : "") + " · Ctrl+Z로 되돌릴 수 있습니다.");
+  say("평가 기준과 태그를 불러왔습니다:" + (useN ? ` 기준 문구 ${nk.length}개` : "") + (useT ? ` · 새 태그 이름 ${added}개 (이미 있던 태그 ${tags.length - added}개)` : "") + " · Ctrl+Z로 되돌릴 수 있습니다.");
 }
 
 $("btnCsv").onclick = () => { $("csvDesc").checked = false; $("csvDlg").showModal(); };   // 결과표는 다시 불러올 수 없으므로 저장 전에 창으로 확실히 알린다  (파일 설명은 기본으로 빼고 저장)
@@ -3801,7 +3801,7 @@ $("btnRefresh").onclick = async () => {
 };
 $("btnClear").onclick = async () => {
   if (!project) return clearAllEvaluations();   // 폴더를 열기 전: 이 브라우저에 남은 평가를 모두 지운다
-  if (!confirm(`평가 초기화\n\n'${project.name}' 폴더에 대해 이 브라우저에 저장된 평가(점수·코멘트·태그·담당자·대표 썸네일)를 모두 지웁니다. 되돌릴 수 없습니다.\n자료 폴더의 이미지·영상 등 파일은 지우지 않습니다.\n\n필요하면 먼저 [평가 내보내기]로 백업하세요. 계속할까요?`)) return;
+  if (!confirm(`평가 초기화\n\n'${project.name}' 폴더에 대해 이 브라우저에 저장된 평가(점수·코멘트·태그·담당자·대표 썸네일)를 모두 지웁니다. 되돌릴 수 없습니다.\n자료 폴더의 이미지·영상 등 파일은 지우지 않습니다.\n\n필요하면 먼저 [평가 저장]으로 백업하세요. 계속할까요?`)) return;
   await tx("readwrite", s => s.delete(project.id));
   location.reload();
 };
