@@ -3004,10 +3004,41 @@ function select(name, item, keepSelection) {
   }
 }
 
+let padOff = null;   // 순위표 위·아래 임시 여백을 지우는 처리 (refreshViews)
 function refreshViews(movedName) {
   const before = movedName ? cardPositions() : null;
+  // 마우스가 그 카드 위에 있으면(스피너·±5 연타 등) 카드가 자리를 옮겨도 마우스 아래에 그대로 있도록 스크롤을 맞춘다.
+  // 순위가 바뀌어 주변 카드들이 대신 움직이므로, 연달아 눌러도 다른 카드를 누르는 일이 없다
+  const sc = $("boardScroll"), mc = movedName && cards.get(movedName);
+  const pin = mc?.isConnected && mc.matches(":hover") ? mc.getBoundingClientRect().top : null;
+  const s0 = sc.scrollTop;
   renderBoard(); renderList(); updateDetailScore(); markEvaluator();
-  if (movedName) { animateMoves(before, movedName); reveal(movedName); }
+  if (!movedName) return;
+  if (pin !== null && mc.isConnected) {
+    const board = $("board");
+    let want = sc.scrollTop + mc.getBoundingClientRect().top - pin;
+    // 맨 위·맨 아래 근처라 스크롤만으로 맞출 수 없으면, 마우스가 카드를 떠날 때까지 순위표 위·아래에 빈 여백을 잠시 둔다
+    const padT = Math.max(0, -want), padB = Math.max(0, want - (sc.scrollHeight - sc.clientHeight));
+    if (padT || padB) {
+      board.style.paddingTop = (parseFloat(board.style.paddingTop) || 8) + padT + "px";   // 이미 둔 여백에 더한다
+      board.style.paddingBottom = (parseFloat(board.style.paddingBottom) || 8) + padB + "px";
+      want += padT;
+      // 카드는 다시 그리면서 잠깐 문서에서 빠졌다 들어오므로 mouseleave는 믿을 수 없다 → 마우스가 실제로 다른 곳으로 갈 때 지운다
+      const off = e => {
+        if (e.target.closest?.(".card") === mc) return;
+        board.style.paddingTop = board.style.paddingBottom = "";
+        document.removeEventListener("pointermove", off, true);
+      };
+      document.removeEventListener("pointermove", padOff, true);
+      padOff = off;
+      document.addEventListener("pointermove", off, true);
+    }
+    sc.scrollTop = want;
+    const shift = sc.scrollTop - s0;   // 화면 기준으로 움직임을 보여 주도록 이전 위치를 스크롤만큼 옮긴다
+    if (shift) for (const [n, y] of before) before.set(n, y + shift);
+    before.delete(movedName);   // 붙잡은 카드는 움직이지 않는다 (위쪽 구분선이 바뀌어도 흔들리지 않게)
+    animateMoves(before, movedName);
+  } else { animateMoves(before, movedName); reveal(movedName); }
 }
 function renderAll() {
   const keep = current && allNames().includes(current) ? current : null;
