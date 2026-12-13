@@ -182,6 +182,8 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .aiChip{flex:none;padding:0 6px;border-radius:9px;background:#6d28d9;color:#fff;font-size:11px;font-weight:700;line-height:18px;cursor:default}
 .aiChip[hidden]{display:none}
 #files button.hasAi::before{content:"AI";display:inline-block;margin-right:4px;padding:0 3px;border-radius:3px;background:#6d28d9;color:#fff;font-size:10px;font-weight:700;line-height:14px}
+.coverDot{position:absolute;right:3px;top:3px;z-index:1;width:9px;height:9px;border-radius:50%;background:#ffd43b;box-shadow:0 0 0 1.5px #4d3b00,0 0 0 3px rgba(255,255,255,.8);pointer-events:none}
+.gTile .coverDot{right:7px;top:7px;width:13px;height:13px}
 .gTile .aiBadge{left:6px;top:6px;font-size:12px;line-height:18px;padding:0 6px}
 .thumb .play{position:absolute;right:3px;bottom:1px;color:#fff;text-shadow:0 0 3px #000;font-size:12px}
 .thumb.none{visibility:hidden}
@@ -1148,12 +1150,10 @@ function orderedFiles(files, name) {
   const kind = f => isVisual(f.path) ? 0 : EXT(f.path) === "pdf" ? 1 : 2;
   return [...picked, ...rest.filter(f => kind(f) === 0), ...rest.filter(f => kind(f) === 1), ...rest.filter(f => kind(f) === 2)];
 }
-/* 카드 썸네일: 대표 썸네일을 하나라도 지정했으면 대표 썸네일만(최대 5개), 없으면 파일 목록 순서대로 처음 5개.
+/* 카드 썸네일: 파일 목록 순서대로 처음 5개 — 대표 썸네일(지정 순서, 모서리 노란 점)이 맨 앞, 남은 칸은 임시 썸네일.
    이전 버전에서 6개를 지정한 기록은 지우지 않고 앞의 5개만 보인다 */
+const coverDot = () => el("span", { className: "coverDot" });
 function mediaOf(files, name) {
-  const byPath = new Map(files.map(f => [f.path, f]));
-  const picked = coversOf(name).map(p => byPath.get(p)).filter(Boolean);
-  if (picked.length) return picked.slice(0, COVER_MAX);
   return orderedFiles(files, name).slice(0, COVER_MAX);   // 썸네일을 만들 수 없는 파일(PDF, PPTX 등)은 글자 썸네일로 보인다
 }
 const detailFiles = () => current ? orderedFiles(folders.get(current) || [], current) : [];
@@ -1449,7 +1449,7 @@ function buildCard(name) {
         const ext = EXT(item.path);
         const t = el("button", { className: "thumb" + (canPreview(item.path) ? "" : " noPreview"), title: item.path, onclick: () => select(name, item) }, textThumb(item.path));
         if (VIDEO.has(ext)) t.append(el("span", { className: "play", textContent: "▶" }));
-        if (covers.includes(item.path)) t.title = "대표 썸네일 · " + item.path;   // 대표 썸네일이 있으면 카드에는 대표 썸네일만 보이므로 별 표시는 하지 않는다
+        if (covers.includes(item.path)) { t.title = "대표 썸네일 · " + item.path; t.append(coverDot()); }
         t.dataset.i = i;
         t.dataset.key = item.key;
         return t;
@@ -2531,7 +2531,7 @@ $("btnCover").onclick = () => {
   updateMediaNav();
   save();
   say(clear ? `${current}: '${file.path}' 대표 썸네일 지정을 해제했습니다.`
-    : `${current}: '${file.path}'을(를) 대표 썸네일 맨 오른쪽에 추가했습니다.` + (dropped ? ` (맨 앞 '${dropped}' 제외)` : ""));
+    : `${current}: '${file.path}'을(를) 대표 썸네일 ${rec.cover.length}번째로 지정했습니다 (대표 썸네일이 임시 썸네일보다 앞에 보임).` + (dropped ? ` (맨 앞 '${dropped}' 제외)` : ""));
 };
 function dropCards() {
   for (const c of cards.values()) thumbObserver.unobserve(c);
@@ -2670,8 +2670,8 @@ async function renderGallery() {
     if (f) showFile(f, true);
     return;
   }
-  const have = new Set(files.map(f => f.path));
-  const temp = !coversOf(name).some(p => have.has(p));
+  const have = new Set(files.map(f => f.path)), covers = coversOf(name);
+  const temp = !covers.some(p => have.has(p));
   const n = items.length, grid = el("div", { className: "gallery" });
   grid.dataset.n = n;
   layoutGallery(grid);
@@ -2684,6 +2684,7 @@ async function renderGallery() {
     const tile = el("button", { className: "gTile", title: item.path + (d ? "\n" + d : "") + "\n— 눌러서 이 파일 열기", onclick: () => showFile(item) });
     grid.append(tile);
     if (d) tile.append(el("div", { className: "gDesc", textContent: d }));
+    if (covers.includes(item.path)) tile.append(coverDot());
     const type = MIME[EXT(item.path)] || "";
     if (!visual(item)) {
       tile.prepend(textThumb(item.path));
@@ -3249,6 +3250,7 @@ function askCandidate(name, rows, curAssignee, no, ctx = {}) {
       const item = media[i];
       if (!item) return el("span", { className: "thumb none" });
       const t = el("span", { className: "thumb" + (canPreview(item.path) ? "" : " noPreview"), title: item.path }, textThumb(item.path));
+      if (coversOf(name).includes(item.path)) t.append(coverDot());
       if (isVisual(item.path)) requestThumb(t, item);
       return t;
     }) : [el("div", { className: "nomedia", textContent: folders.has(name) ? "미디어 파일 없음" : "이 PC의 자료 폴더에 없는 평가 대상" })]));
