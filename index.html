@@ -2829,8 +2829,12 @@ function select(name, item, keepSelection) {
   current = name;
   if (!keepSelection) { selected = new Set([name]); anchor = name; }
   for (const [n, c] of cards) c.setAttribute("aria-current", n === name);
-  if (changed) {   // 코멘트 칸 열고 접기: 새로 선택한 카드가 화면에서 제자리에 머물도록 스크롤을 맞춘다
-    const sc = $("boardScroll"), nc = cards.get(name), y0 = nc?.isConnected ? nc.getBoundingClientRect().top : null;
+  if (changed) {   // 코멘트 칸 열고 접기
+    // 이전 카드가 화면 위로 벗어나 있을 때만 스크롤을 보정한다 (안 보이는 곳이 접혀 화면이 밀리는 것 방지).
+    // 이전 카드가 화면에 보이면 보정하지 않는다 → 두 카드를 오가며 비교해도 스크롤 위치가 어긋나지 않음
+    const sc = $("boardScroll"), nc = cards.get(name), pc = prev && cards.get(prev);
+    const fix = nc?.isConnected && pc?.isConnected && pc.getBoundingClientRect().bottom <= sc.getBoundingClientRect().top;
+    const y0 = fix ? nc.getBoundingClientRect().top : null;
     for (const n of [prev, name]) { const c = n && cards.get(n); if (c) setCommentShown(c, n); }
     if (y0 !== null) sc.scrollTop += nc.getBoundingClientRect().top - y0;
   }
