@@ -2381,7 +2381,7 @@ function updateDescBox(item) {
   if (!show) { descFile = null; return; }
   const same = descFile && descFile.name === current && descFile.path === item.path;
   descFile = { name: current, path: item.path };
-  $("descPos").value = descPosOf(current); applyDescPos();
+  $("descPos").value = descPosOf(current, item.path); applyDescPos();
   if (!same || document.activeElement !== inp) inp.value = descMap(current).get(item.path) || "";
   $("descMeta").textContent = item.path;
   $("descMeta").title = item.path;
@@ -2590,13 +2590,19 @@ try { descFont = +localStorage.getItem("pickboard.descFont") || 13; } catch {}
 descFont = setDescFont(descFont, true);
 $("descFontDown").onclick = () => { descFont = setDescFont(descFont - 1); };
 $("descFontUp").onclick = () => { descFont = setDescFont(descFont + 1); };
-/* 위치는 평가 대상마다 따로 기억한다 (이 브라우저의 자료 폴더 설정, 평가 파일에는 들어가지 않음) */
-const descPosOf = name => { const v = project?.descPos instanceof Map && project.descPos.get(name); return DESC_POS.includes(v) ? v : "right"; };
+/* 위치는 미디어(파일)마다 따로 기억한다 (이 브라우저의 자료 폴더 설정, 평가 파일에는 들어가지 않음).
+   v1.03에서 평가 대상 단위로 기억한 값은 그 평가 대상의 파일들에 기본값으로 쓴다 */
+const descPosKey = (name, path) => name + "\u0000" + path;
+const descPosOf = (name, path) => {
+  const m = project?.descPos instanceof Map ? project.descPos : null;
+  const v = m && (m.get(descPosKey(name, path)) ?? m.get(name));
+  return DESC_POS.includes(v) ? v : "right";
+};
 $("descPos").onchange = () => {
   const v = $("descPos").value;
-  if (current && project) {
+  if (descFile && project) {
     if (!(project.descPos instanceof Map)) project.descPos = new Map();
-    if (v === "right") project.descPos.delete(current); else project.descPos.set(current, v);
+    project.descPos.set(descPosKey(descFile.name, descFile.path), v);
     save();
   }
   $("descPos").blur(); applyDescPos();
