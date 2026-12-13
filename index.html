@@ -1640,7 +1640,7 @@ function tieHeadEl({ bk, tie }) {
   h.append(el("span", { className: "tl" }), el("span", { textContent: tie ? `${fmt(tie.t)}점 · 동점 ${tie.n}개` : `${fmt(bk)}점` }), el("span", { className: "tl grow" }));
   if (bk !== null) {
     const inp = el("input", { className: "tieNote", maxLength: 40, placeholder: "기준 입력", value: notesOf()[bk] || "",
-      title: `${fmt(bk - 4.5)}~${fmt(bk)}점 구간의 평가 기준\n이 점수대를 어떤 수준으로 볼지 평가자가 정해 두는 짧은 문구입니다. (예: 85 괜찮군, 90 Good)\n점수를 매길 때 기준이 흔들리지 않게 참고하는 용도이며, 점수·순위에는 영향을 주지 않습니다.\n클릭해서 입력 · Enter 저장 · Esc 취소 · 평가 내보내기(JSON)에 함께 저장됩니다.` });
+      title: `5점 구간별 주관적 평가 기준 입력 (${fmt(bk - 4.5)}~${fmt(bk)}점)\n이 점수대를 어떤 수준으로 볼지 평가자가 정해 두는 짧은 문구입니다. (예: 85 괜찮군, 90 Good)\n점수를 매길 때 기준이 흔들리지 않게 참고하는 용도이며, 점수·순위에는 영향을 주지 않습니다.\n클릭해서 입력 · Enter 저장 · Esc 취소 · 평가 내보내기(JSON)에 함께 저장됩니다.` });
     inp.onkeydown = e => {
       if (e.key === "Enter") inp.blur();
       else if (e.key === "Escape") { inp.value = notesOf()[bk] || ""; inp.blur(); }
