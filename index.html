@@ -13,7 +13,7 @@
 body{margin:0;height:100vh;display:flex;flex-direction:column;font:14px/1.5 "Segoe UI","Malgun Gothic",sans-serif;background:var(--bg);color:var(--text)}
 body.resizing{cursor:col-resize;user-select:none}
 body.resizing iframe,body.resizing video{pointer-events:none}
-header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:var(--panel)}
 header h1{font-size:18px;margin:0 8px 0 0;display:flex;align-items:center;gap:6px}
 header h1 .appIcon{flex:none}
 .offBadge{font-size:11px;font-weight:700;letter-spacing:.3px;padding:2px 7px;border-radius:999px;background:#475569;color:#fff}
@@ -60,7 +60,7 @@ button.nudge{animation:nudge 1s ease-out infinite}
 button.danger{color:var(--danger)}
 button:disabled{opacity:.45;cursor:default}
 .spacer{flex:1}
-#status{padding:4px 12px;color:var(--sub);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
+#status{padding:5px 12px;color:var(--sub);background:var(--panel);border-top:1px dashed #e3e6ea;border-bottom:1px solid #c9ced6;box-shadow:0 2px 4px rgba(15,23,42,.06);display:flex;justify-content:space-between;gap:12px;position:relative;z-index:1}   /* 헤더와 한 덩어리로, 아래 창들과는 분리 */
 #status .err{color:var(--danger)}
 #folderTag{flex:none;display:inline-flex;align-items:center;gap:4px;max-width:360px;padding:1px 10px;border:1px solid #b9c3d6;border-radius:12px;background:#eef1f7;color:#2b3a55;white-space:nowrap}
 #folderTag[hidden]{display:none}
