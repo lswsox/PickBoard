@@ -496,8 +496,8 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
     <button id="btnFile" type="button" aria-haspopup="menu" aria-expanded="false" title="평가 데이터·평가 기준 파일의 저장과 불러오기, 엑셀 결과표 저장 등">파일 ▾</button>
     <div id="fileMenu" class="fmenu" role="menu" hidden>
       <div class="fsec">평가 데이터</div>
-      <button id="btnExport" disabled title="평가는 이 브라우저에 자동 저장됩니다.&#10;이 버튼은 백업·다른 PC로 옮기기·다른 평가자와 합치기(병합)용 평가 파일(JSON)로 저장합니다.">평가 저장<small>JSON 파일</small></button>
-      <button id="btnImport" disabled title="평가 파일(JSON)로 현재 평가를 모두 바꿉니다 (백업 복원·다른 PC에서 이어 하기)">평가 불러오기<small>백업 복원</small></button>
+      <button id="btnExport" disabled title="평가는 이 브라우저에 자동 저장됩니다.&#10;이 버튼은 백업·다른 PC로 옮기기·다른 평가자와 합치기(병합)용 평가 파일(JSON)로 저장합니다.">평가 저장<small>Ctrl+S</small></button>
+      <button id="btnImport" disabled title="평가 파일(JSON)로 현재 평가를 모두 바꿉니다 (백업 복원·다른 PC에서 이어 하기)">평가 불러오기<small>Ctrl+O</small></button>
       <button id="btnMerge" disabled title="다른 평가자의 평가 데이터 파일을 현재 평가에 합칩니다">평가 병합하기<small>다른 평가자와 합치기</small></button>
       <hr>
       <div class="fsec">평가 기준과 태그</div>
@@ -677,6 +677,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
 
 <dialog id="exportDlg">
   <h3>평가 저장</h3>
+  <div class="mgNote" style="margin-bottom:6px">평가는 이 브라우저에 자동 저장되어 있습니다. 이 창은 백업·다른 PC로 옮기기·병합용 파일(JSON)로 남길 때 씁니다.</div>
   <div class="mgNote">체크한 담당자 <b>또는</b> 체크한 평가자에 하나라도 해당하는 평가 대상의 평가를 모두 내보냅니다. 처음에는 평가 리스트의 현재 필터가 적용되어 있습니다.</div>
   <div class="exGrid">
     <fieldset><legend>담당자</legend><div id="exAsg" class="exList"></div>
@@ -3712,6 +3713,17 @@ $("btnFile").onclick = e => { e.stopPropagation(); setFileMenu($("fileMenu").hid
 $("fileMenu").addEventListener("click", e => { if (e.target.closest("button:not(:disabled)")) setFileMenu(false); });   // 항목을 누르면 닫고 그 기능을 실행
 document.addEventListener("click", e => { if (!$("fileMenu").hidden && !e.target.closest(".fileMenuWrap")) setFileMenu(false); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("fileMenu").hidden) { setFileMenu(false); $("btnFile").focus(); } });
+/* Ctrl+S 평가 저장 · Ctrl+O 평가 불러오기 (브라우저의 페이지 저장·파일 열기 대신). 글 입력 중에도 동작, 다른 창이 떠 있으면 무시 */
+document.addEventListener("keydown", e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+  const k = e.key.toLowerCase(), id = k === "s" ? "btnExport" : k === "o" ? "btnImport" : null;
+  if (!id) return;
+  e.preventDefault();
+  if (document.querySelector("dialog[open]")) return;
+  setFileMenu(false);
+  if ($(id).disabled) return say("자료 폴더를 연 뒤에 쓸 수 있습니다.");
+  $(id).click();
+});
 
 /* 평가 기준 파일: 5점 구간별 기준 문구 + 태그 이름 목록 (평가 기록은 없음). 새 PC·다음 평가에서 이어 쓰기 */
 $("btnCritSave").onclick = async () => {
