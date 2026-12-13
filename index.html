@@ -286,6 +286,11 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #mediaNav button{white-space:nowrap;flex:none}
 #mediaNav[hidden]{display:none}
 #mediaNav button{padding:3px 12px}
+#orderGroup{display:inline-flex;align-items:center;gap:0;flex:none}
+#orderGroup::before{content:"파일 순서";font-size:12px;color:var(--sub);margin-right:6px}
+#mediaNav #orderGroup button{padding:3px 8px;border-radius:0;margin:0 -1px 0 0;min-width:32px}
+#mediaNav #orderGroup button:first-child{border-radius:6px 0 0 6px}
+#mediaNav #orderGroup button:last-child{border-radius:0 6px 6px 0}
 /* 상세 보기 조작 버튼(이전·다음·전체 화면·흑백·모아보기)은 파일 목록 버튼과 구별되도록 짙은 회청색으로. 켜진 상태는 파란색 */
 #mediaNav{background:#f1f5f9}
 #mediaNav button:not(#btnCover){background:#475569;border-color:#475569;color:#fff}
@@ -569,8 +574,11 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
       <button id="btnDesc" class="on" title="파일 설명 칸 열기·닫기 (모든 평가 대상에 공통)">✎ 파일 설명</button>
       <button id="btnProps" title="지금 보고 있는 파일의 속성 (크기·날짜·EXIF 촬영 정보·AI 생성 정보)">ⓘ 속성</button>
       <span id="mediaName"></span><span id="mediaRes" title="원본 해상도 (가로×세로 픽셀)"></span>
-      <button id="btnGallery" title="이 평가 대상의 대표 썸네일만 타일로 모아 봅니다 (지정하지 않았으면 카드에 보이는 처음 5개). 타일을 누르면 그 파일을 엽니다">▦ 대표 썸네일 모아보기</button>
-      <button id="btnCover" title="지금 보고 있는 이미지·영상을 순위표의 첫 번째 썸네일로 지정">☆ 대표 썸네일로 지정</button>
+      <button id="btnGallery" title="대표 썸네일(노란 점)을 붙인 파일을 모두 타일로 모아 봅니다 (없으면 카드에 보이는 처음 5개). 타일을 누르면 그 파일을 엽니다">▦ 대표 썸네일 모아보기</button>
+      <span id="orderGroup" title="지금 보고 있는 파일의 순서를 바꿉니다. 순위표 카드에는 앞의 5개가 썸네일로 보입니다.">
+        <button id="btnOrderFirst" title="맨 앞으로 (순위표 카드의 첫 번째 썸네일)">|◀</button><button id="btnOrderPrev" title="한 칸 앞으로">◀</button><button id="btnOrderNext" title="한 칸 뒤로">▶</button><button id="btnOrderLast" title="맨 뒤로">▶|</button>
+      </span>
+      <button id="btnCover" title="지금 보고 있는 파일에 대표 썸네일 표시(노란 점)">☆ 대표 썸네일로 지정</button>
     </div>
     <div id="viewArea">
       <div id="previewWrap">
@@ -801,12 +809,12 @@ function normalize(data) {
     if (am.at !== null) { rec.assignee = String(r?.assignee ?? "").slice(0, 100); rec.assigneeBy = am.by; rec.assigneeAt = am.at; }
     const tm = metaOf(r?.tagsBy, r?.tagsAt);   // 태그: 전체를 하나의 문자열로 ("태그1, 태그2")
     if (tm.at !== null) { rec.tags = joinTags(parseTags(r?.tags)); rec.tagsBy = tm.by; rec.tagsAt = tm.at; }
-    const vm = metaOf(r?.coverBy, r?.coverAt);   // 대표 썸네일: 평가 대상 폴더 안의 파일 경로 목록 (왼쪽부터. 화면에는 최대 5개, 이전 버전 기록을 위해 6개까지 읽는다)
-    if (vm.at !== null) {
-      const list = Array.isArray(r?.cover) ? r.cover : (r?.cover ? [r.cover] : []);
-      rec.cover = [...new Set(list.filter(x => typeof x === "string" && x).map(x => x.slice(0, 1000)))].slice(0, 6);
-      rec.coverBy = vm.by; rec.coverAt = vm.at;
-    }
+    const paths = x => [...new Set((Array.isArray(x) ? x : (x ? [x] : [])).filter(v => typeof v === "string" && v).map(v => v.slice(0, 1000)))];
+    const vm = metaOf(r?.coverBy, r?.coverAt);   // 대표 썸네일: 노란 점을 붙인 파일 경로 집합 (순서 없음 → 경로순으로 정리)
+    const om = metaOf(r?.orderBy, r?.orderAt);   // 파일 순서: 평가 대상 안 파일 경로를 보여 줄 순서대로 (목록에 없는 파일은 기본 순서로 뒤에)
+    if (om.at !== null) { rec.order = paths(r?.order).slice(0, 5000); rec.orderBy = om.by; rec.orderAt = om.at; }
+    else if (vm.at !== null && paths(r?.cover).length) { rec.order = paths(r?.cover); rec.orderBy = vm.by; rec.orderAt = vm.at; }   // v1.03까지: 대표 썸네일 지정 순서가 곧 파일 순서였다
+    if (vm.at !== null) { rec.cover = paths(r?.cover).slice(0, 500).sort(); rec.coverBy = vm.by; rec.coverAt = vm.at; }
     const dm = metaOf(r?.descBy, r?.descAt);   // 파일 설명: [파일 경로, 설명] 짝 목록 (경로순)
     if (dm.at !== null) { rec.desc = canonDesc(r?.desc); rec.descBy = dm.by; rec.descAt = dm.at; }
     putOwn(out.candidates, name, rec);
@@ -858,7 +866,7 @@ async function undo() {
   project.data = u.data;
   commentUndoFor = null; descUndoFor = null;
   for (const n of new Set([...Object.keys(before), ...Object.keys(u.data.candidates)]))   // 대표 썸네일이 바뀐 카드는 다시 만든다
-    if (JSON.stringify(before[n]?.cover ?? null) !== JSON.stringify(record(n)?.cover ?? null) && cards.has(n)) rebuildCard(n);
+    if (["cover", "order"].some(f => JSON.stringify(before[n]?.[f] ?? null) !== JSON.stringify(record(n)?.[f] ?? null)) && cards.has(n)) rebuildCard(n);
   await save();
   if (current && !allNames().includes(current)) renderAll();
   else { refreshViews(); updateMediaNav(); }
@@ -867,7 +875,7 @@ async function undo() {
 let commentUndoFor = null;   // 코멘트는 한 칸에 이어서 입력한 내용을 한 번에 되돌린다
 let descUndoFor = null;      // 파일 설명도 같은 파일에 이어서 입력한 내용을 한 번에 되돌린다
 /* 이 PC에 폴더가 없어도 평가 기록이 있는 평가 대상은 목록·순위표·엑셀에 포함한다 (빨간색 · 미디어 누락) */
-const hasData = r => !!r && ["score", "bonus", "comment", "tags", "assignee", "cover", "desc"].some(f => Number.isFinite(r[f + "At"])) || Number.isFinite(r?.score);
+const hasData = r => !!r && ["score", "bonus", "comment", "tags", "assignee", "cover", "order", "desc"].some(f => Number.isFinite(r[f + "At"])) || Number.isFinite(r?.score);
 const isMissing = name => !folders.has(name);
 function allNames() {
   const names = [...folders.keys()];
@@ -1098,7 +1106,7 @@ async function askOldProjects(newName, all, targetId) {
     const recs = Object.values(normalize(p.data).candidates).filter(hasData);
     if (!recs.length) continue;
     if (busy.has("pickboard:" + p.id)) { skipped.push(p.name); continue; }
-    const last = Math.max(0, ...recs.flatMap(r => ["score", "bonus", "comment", "tags", "assignee", "cover", "desc"].map(f => r[f + "At"]).filter(Number.isFinite)));
+    const last = Math.max(0, ...recs.flatMap(r => ["score", "bonus", "comment", "tags", "assignee", "cover", "order", "desc"].map(f => r[f + "At"]).filter(Number.isFinite)));
     olds.push({ p, count: recs.length, scored: recs.filter(r => Number.isFinite(r.score)).length, last });
   }
   if (skipped.length) oldNote = ` · 다른 탭에서 열려 있는 폴더(${skipped.join(", ")})의 평가는 그대로 둡니다.`;
@@ -1196,19 +1204,19 @@ function markNoPreview(key) {
   noPreviewSet.add(key);
   for (const b of $("files").children) if (b.dataset.key === key) { b.classList.add("noPreview"); if (!b.classList.contains("readFail")) b.title = NO_PREVIEW_TIP; }
 }
-/* 순위표 썸네일 5칸: 지정한 대표 썸네일(왼쪽부터 지정 순서) → 남은 칸은 이미지·영상 → PDF 순으로 채움 */
-const coversOf = name => (name && project && Array.isArray(record(name)?.cover)) ? record(name).cover.slice(0, COVER_MAX) : [];   // 이전 버전의 6번째 대표 썸네일은 쓰지 않는다(다음에 대표 썸네일을 바꿀 때 정리됨)
-/* 파일 순서: 대표 썸네일(지정 순서) → 이미지·영상 → PDF → 그 밖의 파일 (각각 파일 이름순).
-   순위표 카드의 썸네일과 상세 보기 파일 목록·←→ 이동이 모두 이 순서를 쓴다 */
+/* 대표 썸네일: 노란 점 표시만 한다 (순서에는 영향 없음) */
+const coversOf = name => (name && project && Array.isArray(record(name)?.cover)) ? record(name).cover : [];
+const orderOf = name => (name && project && Array.isArray(record(name)?.order)) ? record(name).order : [];
+/* 파일 순서: 파일 순서 버튼으로 정한 순서 → (정하지 않은 파일은) 이미지·영상 → PDF → 그 밖의 파일 (각각 파일 이름순).
+   순위표 카드의 썸네일(처음 5개)과 상세 보기 파일 목록·←→ 이동이 모두 이 순서를 쓴다 */
 function orderedFiles(files, name) {
   const byPath = new Map(files.map(f => [f.path, f]));
-  const picked = coversOf(name).map(p => byPath.get(p)).filter(Boolean);
+  const picked = orderOf(name).map(p => byPath.get(p)).filter(Boolean);
   const rest = files.filter(f => !picked.includes(f));
   const kind = f => isVisual(f.path) ? 0 : EXT(f.path) === "pdf" ? 1 : 2;
   return [...picked, ...rest.filter(f => kind(f) === 0), ...rest.filter(f => kind(f) === 1), ...rest.filter(f => kind(f) === 2)];
 }
-/* 카드 썸네일: 파일 목록 순서대로 처음 5개 — 대표 썸네일(지정 순서, 모서리 노란 점)이 맨 앞, 남은 칸은 임시 썸네일.
-   이전 버전에서 6개를 지정한 기록은 지우지 않고 앞의 5개만 보인다 */
+/* 카드 썸네일: 파일 순서대로 처음 5개. 대표 썸네일에는 모서리에 노란 점 */
 const coverDot = () => el("span", { className: "coverDot" });
 function mediaOf(files, name) {
   return orderedFiles(files, name).slice(0, COVER_MAX);   // 썸네일을 만들 수 없는 파일(PDF, PPTX 등)은 글자 썸네일로 보인다
@@ -1626,7 +1634,7 @@ function cardFor(name, rank) {
 }
 /* 가장 최근에 바꾼 평가 카드 한 장: 현재 평가자 이름으로 입력한 기록 중 가장 나중 것 ("방금 어디까지 했지?")
    다른 평가자의 기록(병합으로 들어온 것 포함)은 치지 않는다 */
-const RECENT_FIELDS = { score: "점수", bonus: "가감점", comment: "코멘트", tags: "태그", cover: "대표 썸네일", desc: "파일 설명", assignee: "담당자" };
+const RECENT_FIELDS = { score: "점수", bonus: "가감점", comment: "코멘트", tags: "태그", cover: "대표 썸네일", order: "파일 순서", desc: "파일 설명", assignee: "담당자" };
 function lastMine() {
   const who = $("evaluator").value.trim();
   if (!project || !who) return null;
@@ -1854,7 +1862,7 @@ $("boardScroll").addEventListener("drop", e => {
 
 /* ---------- 1열: 평가 리스트 ---------- */
 /* 평가 수정 이력으로 관리하는 항목: 점수, 코멘트, 대표 썸네일 */
-const EDIT_FIELDS = ["score", "bonus", "comment", "tags", "cover", "desc"];
+const EDIT_FIELDS = ["score", "bonus", "comment", "tags", "cover", "order", "desc"];
 /* 마지막 수정: 세 항목 중 가장 나중에 입력한 쪽 */
 function lastEdit(name) {
   const r = record(name);
@@ -2092,7 +2100,7 @@ function assign(clear, name = "") {
 /* 담당자 지정 창: 이름을 고르거나 입력 (평가자 칸을 바꾸지 않고 다른 사람에게 배정) */
 function knownPeople() {
   const set = new Set();
-  for (const r of Object.values(project.data.candidates)) for (const k of ["assignee", "scoreBy", "commentBy", "tagsBy", "coverBy", "assigneeBy"]) if (r?.[k]) set.add(r[k]);
+  for (const r of Object.values(project.data.candidates)) for (const k of ["assignee", "scoreBy", "commentBy", "tagsBy", "coverBy", "orderBy", "assigneeBy"]) if (r?.[k]) set.add(r[k]);
   const me = $("evaluator").value.trim();
   if (me) set.add(me);
   return [...set].sort(collator.compare);
@@ -2197,6 +2205,7 @@ function metaTitle(name) {
   if (Number.isFinite(rec?.tagsAt)) parts.push(`태그${rec.tags ? "" : "(모두 뗌)"}: ${rec.tagsBy || "평가자 기록 없음"} · ${when(rec.tagsAt)}`);
   if (Number.isFinite(rec?.descAt)) parts.push(`파일 설명${rec.desc?.length ? ` ${rec.desc.length}개` : "(모두 지움)"}: ${rec.descBy || "평가자 기록 없음"} · ${when(rec.descAt)}`);
   if (Number.isFinite(rec?.coverAt)) parts.push(`대표 썸네일${rec.cover?.length ? "" : "(해제)"}: ${rec.coverBy || "평가자 기록 없음"} · ${when(rec.coverAt)}`);
+  if (Number.isFinite(rec?.orderAt)) parts.push(`파일 순서: ${rec.orderBy || "평가자 기록 없음"} · ${when(rec.orderAt)}`);
   return parts.join("\n");
 }
 function renderDetail() {
@@ -2638,9 +2647,13 @@ function updateMediaNav() {
   const file = files[i], isCover = !!file && coversOf(current).includes(file.path);
   $("btnCover").textContent = isCover ? "★ 대표 썸네일 해제" : "☆ 대표 썸네일로 지정";
   $("btnCover").classList.toggle("isCover", isCover);   // 지금 보는 미디어가 대표 썸네일이면 빨간색
-  $("btnCover").disabled = !file || !$("evaluator").value.trim();
+  const noWho = !$("evaluator").value.trim();
+  $("btnCover").disabled = !file || noWho;
   $("btnCover").title = !file ? "파일을 고르면 대표 썸네일로 지정할 수 있습니다."
-    : !$("evaluator").value.trim() ? "평가자 이름을 입력해야 지정할 수 있습니다." : "지금 보고 있는 미디어를 대표 썸네일에 추가 (최대 5개, 넘으면 가장 먼저 지정한 것이 빠짐). 대표 썸네일이 있으면 카드에는 대표 썸네일만 보입니다.";
+    : noWho ? "평가자 이름을 입력해야 지정할 수 있습니다." : "지금 보고 있는 파일에 대표 썸네일 표시(노란 점)를 붙이거나 뗍니다.\n순서는 바꾸지 않습니다. 순위표 카드에 보이게 하려면 옆의 파일 순서 버튼으로 앞으로 옮기세요.";
+  for (const [id, off] of [["btnOrderFirst", -1], ["btnOrderPrev", -1], ["btnOrderNext", 1], ["btnOrderLast", 1]])
+    $(id).disabled = !file || noWho || (off < 0 ? i <= 0 : i >= files.length - 1);
+  $("orderGroup").title = noWho ? "평가자 이름을 입력해야 순서를 바꿀 수 있습니다." : "지금 보고 있는 파일의 순서를 바꿉니다. 순위표 카드에는 앞의 5개가 썸네일로 보입니다.";
   $("btnPrevMedia").disabled = i <= 0;
   $("btnNextMedia").disabled = i < 0 || i >= files.length - 1;
 }
@@ -2669,20 +2682,38 @@ $("btnCover").onclick = () => {
   pushUndo(`${current} 대표 썸네일`);
   const rec = ensureRecord(current), clear = coversOf(current).includes(file.path);
   const have = new Set((folders.get(current) || []).map(f => f.path));   // 폴더에서 지워진 파일 이름은 대표 썸네일 기록에서 정리한다
-  let dropped = null;
-  if (clear) rec.cover = coversOf(current).filter(p => have.has(p) && p !== file.path);
-  else {   // 이미 지정한 대표 썸네일 뒤에 하나씩 추가 (최대 5개)
-    const list = coversOf(current).filter(p => have.has(p) && p !== file.path);
-    while (list.length >= COVER_MAX) dropped = list.shift();
-    rec.cover = [...list, file.path];
-  }
+  const list = coversOf(current).filter(p => have.has(p) && p !== file.path);
+  rec.cover = (clear ? list : [...list, file.path]).sort();
   rec.coverBy = who; rec.coverAt = Date.now();
   rebuildCard(current);
   updateMediaNav();
   save();
-  say(clear ? `${current}: '${file.path}' 대표 썸네일 지정을 해제했습니다.`
-    : `${current}: '${file.path}'을(를) 대표 썸네일 ${rec.cover.length}번째로 지정했습니다 (대표 썸네일이 임시 썸네일보다 앞에 보임).` + (dropped ? ` (맨 앞 '${dropped}' 제외)` : ""));
+  const pos = detailFiles().findIndex(f => f.key === file.key);
+  say(clear ? `${current}: '${file.path}' 대표 썸네일 표시를 뗐습니다.`
+    : `${current}: '${file.path}'에 대표 썸네일 표시(노란 점)를 붙였습니다.` + (pos >= COVER_MAX ? ` 지금 ${pos + 1}번째라 순위표 카드에는 보이지 않습니다. 파일 순서 버튼으로 앞으로 옮기세요.` : ""));
 };
+/* 파일 순서 바꾸기: 지금 보고 있는 파일을 맨 앞·한 칸 앞·한 칸 뒤·맨 뒤로. 바뀐 전체 순서를 기록한다 */
+function moveFile(where) {
+  const who = requireEvaluator();
+  if (!who || !current) return;
+  const files = detailFiles(), i = files.findIndex(f => f.key === currentFileKey);
+  if (i < 0) return;
+  const j = where === "first" ? 0 : where === "last" ? files.length - 1 : Math.max(0, Math.min(files.length - 1, i + where));
+  if (j === i) return;
+  pushUndo(`${current} 파일 순서`);
+  const paths = files.map(f => f.path), [p] = paths.splice(i, 1);
+  paths.splice(j, 0, p);
+  const rec = ensureRecord(current);
+  rec.order = paths; rec.orderBy = who; rec.orderAt = Date.now();
+  rebuildCard(current);
+  updateMediaNav();
+  save();
+  say(`${current}: '${p}'을(를) ${j + 1}번째로 옮겼습니다.` + (j < COVER_MAX ? " (순위표 카드 썸네일에 보임)" : ""));
+}
+$("btnOrderFirst").onclick = () => moveFile("first");
+$("btnOrderPrev").onclick = () => moveFile(-1);
+$("btnOrderNext").onclick = () => moveFile(1);
+$("btnOrderLast").onclick = () => moveFile("last");
 function dropCards() {
   for (const c of cards.values()) thumbObserver.unobserve(c);
   cards.clear();
@@ -2811,7 +2842,9 @@ async function renderGallery() {
   resetZoom();
   for (const b of $("files").children) b.setAttribute("aria-current", "false");
   const files = folders.get(name) || [];
-  const items = mediaOf(files, name);
+  // 노란 점을 붙인 대표 썸네일 전부를 파일 순서대로. 하나도 없으면 카드에 보이는 처음 5개
+  const marked = new Set(coversOf(name)), picked = orderedFiles(files, name).filter(f => marked.has(f.path));
+  const items = picked.length ? picked : mediaOf(files, name);
   if (!items.length) return clearPreview(isMissing(name) ? "미디어 누락 — 이 PC의 자료 폴더에 이 평가 대상 폴더가 없습니다." : "파일이 없습니다.");
   const visual = f => { const t = MIME[EXT(f.path)] || ""; return canPreview(f.path) && !noPreviewSet.has(f.key) && (t.startsWith("image/") || t.startsWith("video/")); };
   if (!items.some(visual)) {   // 모아 볼 이미지·영상이 없으면(PDF·PPTX만 있는 경우 등) 평소처럼 파일 하나를 보여 주되, 모아보기는 켜 둔 채로 둔다
@@ -2820,12 +2853,11 @@ async function renderGallery() {
     if (f) showFile(f, true);
     return;
   }
-  const have = new Set(files.map(f => f.path)), covers = coversOf(name);
-  const temp = !covers.some(p => have.has(p));
+  const covers = coversOf(name);
   const n = items.length, grid = el("div", { className: "gallery" });
   grid.dataset.n = n;
   layoutGallery(grid);
-  if (temp) grid.append(el("div", { className: "galleryNote", textContent: `대표 썸네일 미지정 · 카드에 보이는 처음 ${n}개` }));
+  if (!picked.length) grid.append(el("div", { className: "galleryNote", textContent: `대표 썸네일 없음 · 카드에 보이는 처음 ${n}개` }));
   box.replaceChildren(grid);
   $("mediaRes").textContent = "";
   updateDescBox(null);   // 모아보기에서는 설명이 타일마다 보인다
@@ -3298,7 +3330,7 @@ async function readPickBoardFile(file) {
 /* 병합에서 점수와 가감점은 하나의 '점수' 항목: 둘 중 하나라도 다르면 충돌, 고른 쪽의 점수와 가감점을 함께 가져온다.
    입력자·시각은 둘 중 더 나중에 바꾼 쪽 (가장 최신·평가자 선택 규칙의 기준) */
 const fieldOf = (rec, f) => {
-  if (f !== "score") return Number.isFinite(rec[f + "At"]) ? { value: rec[f] ?? (f === "cover" || f === "desc" ? [] : ""), by: rec[f + "By"] || "", at: rec[f + "At"] } : null;
+  if (f !== "score") return Number.isFinite(rec[f + "At"]) ? { value: rec[f] ?? (f === "cover" || f === "order" || f === "desc" ? [] : ""), by: rec[f + "By"] || "", at: rec[f + "At"] } : null;
   const sAt = Number.isFinite(rec.scoreAt), bAt = Number.isFinite(rec.bonusAt);
   if (!sAt && !bAt) return null;
   const useB = bAt && (!sAt || rec.bonusAt > rec.scoreAt);
@@ -3337,8 +3369,8 @@ function ago(ms) {
   if (h < 24) return h + "시간" + (m % 60 ? " " + (m % 60) + "분" : "");
   return Math.floor(h / 24) + "일" + (h % 24 ? " " + (h % 24) + "시간" : "");
 }
-const MERGE_FIELDS = ["assignee", "score", "comment", "tags", "cover", "desc"];   // 담당자를 먼저 정한다 (담당자 선택 규칙에 사용)
-const FIELD_LABEL = { assignee: "담당자", score: "점수", desc: "파일 설명", comment: "코멘트", tags: "태그", cover: "대표 썸네일" };
+const MERGE_FIELDS = ["assignee", "score", "comment", "tags", "cover", "desc"];   // 파일 순서는 병합하지 않는다 (현재 쪽 순서 유지)   // 담당자를 먼저 정한다 (담당자 선택 규칙에 사용)
+const FIELD_LABEL = { assignee: "담당자", score: "점수", desc: "파일 설명", comment: "코멘트", tags: "태그", cover: "대표 썸네일", order: "파일 순서" };
 /* 규칙으로 충돌 항목마다 "a"(현재) / "b"(가져온 값) / null(정할 수 없음)을 정한다 */
 function decide(rule, rows, curAssignee) {
   const out = {};
@@ -3385,6 +3417,7 @@ function mergeValueNode(name, f, v) {
       return t;
     }));
   }
+  if (f === "order") return v.value?.length ? el("div", { className: "mgText", textContent: v.value.slice(0, 8).map((p, k) => `${k + 1}. ${p}`).join("\n") + (v.value.length > 8 ? `\n… (모두 ${v.value.length}개)` : "") }) : el("span", { textContent: "(기본 순서)" });
   if (f === "comment") return el("div", { className: "mgText", textContent: v.value || "(빈 코멘트)" });
   if (f === "desc") return v.value?.length ? el("div", { className: "mgText", textContent: v.value.map(([p, t]) => `${p}: ${t}`).join("\n") }) : el("span", { textContent: "(설명 없음)" });
   if (f === "tags") { const t = parseTags(v.value); return t.length ? el("div", { style: "display:flex;flex-wrap:wrap;gap:4px" }, ...t.map(x => el("span", { className: "tag", style: "cursor:default", textContent: x }))) : el("span", { textContent: "(태그 없음)" }); }
@@ -3413,7 +3446,11 @@ function rowDiff(f, a, b) {
   if (f === "cover") {
     const sa = new Set(a.value || []), sb = new Set(b.value || []);
     const x = [...sa].filter(p => !sb.has(p)).length, y = [...sb].filter(p => !sa.has(p)).length;
-    return x || y ? `현재에만 ${x}개 / 가져온 값에만 ${y}개` : "같은 썸네일, 순서만 다름";
+    return x || y ? `현재에만 ${x}개 / 가져온 값에만 ${y}개` : "";
+  }
+  if (f === "order") {
+    const k = (a.value || []).findIndex((p, i) => p !== (b.value || [])[i]);
+    return k < 0 ? "" : `${k + 1}번째부터 다름`;
   }
   return "";
 }
@@ -3641,7 +3678,7 @@ async function mergeFrom(file) {
 };
 
 /* CSV: 평가 카드에 실제로 보이는 썸네일 5칸 (직접 지정한 것 + 자동으로 채운 것) */
-const thumbCells = n => { const m = isMissing(n) ? coversOf(n) : mediaOf(folders.get(n) || [], n).map(f => f.path); return Array.from({ length: COVER_MAX }, (_, i) => m[i] ?? ""); };
+const thumbCells = n => { const m = isMissing(n) ? (orderOf(n).length ? orderOf(n) : coversOf(n)) : mediaOf(folders.get(n) || [], n).map(f => f.path); return Array.from({ length: COVER_MAX }, (_, i) => m[i] ?? ""); };
 /* 오프라인 PickBoard: 이 페이지의 원래 HTML을 PickBoard_v버전.html 하나로 내려받는다(도움말은 넣지 않음).
    받은 파일에서는 도움말 링크가 온라인 도움말 주소를 열도록 바꾸고, 오프라인 PickBoard 버튼은 숨긴다 */
 const ONLINE_MANUAL = "https://lswsox.github.io/PickBoard/PickBoard_manual.html";
@@ -3727,13 +3764,13 @@ $("csvOk").onclick = async () => {
     return `"${s.replaceAll('"', '""')}"`;
   };
   const { ranked, unscored, rankOf } = ranking();
-    const lines = [["순위", "평가 대상", "점수(100)", "가감점", "합계", "등급", "상태", "자료 폴더", "담당자", "코멘트", "점수 입력자", "점수 입력 시각", "가감점 입력자", "가감점 입력 시각", "코멘트 입력자", "코멘트 입력 시각", "태그", "태그 입력자", "태그 입력 시각", "대표 썸네일 1", "대표 썸네일 2", "대표 썸네일 3", "대표 썸네일 4", "대표 썸네일 5", "대표 썸네일 직접 지정", "대표 썸네일 지정자", "대표 썸네일 지정 시각", "파일 설명", "파일 설명 입력자", "파일 설명 입력 시각"]];
+    const lines = [["순위", "평가 대상", "점수(100)", "가감점", "합계", "등급", "상태", "자료 폴더", "담당자", "코멘트", "점수 입력자", "점수 입력 시각", "가감점 입력자", "가감점 입력 시각", "코멘트 입력자", "코멘트 입력 시각", "태그", "태그 입력자", "태그 입력 시각", "썸네일 1", "썸네일 2", "썸네일 3", "썸네일 4", "썸네일 5", "대표 썸네일", "대표 썸네일 지정자", "대표 썸네일 지정 시각", "파일 설명", "파일 설명 입력자", "파일 설명 입력 시각"]];
   const withDesc = $("csvDesc").checked;
   const iso = at => Number.isFinite(at) && at ? new Date(at).toLocaleString("sv-SE") : "";
   for (const n of [...ranked, ...unscored]) {
     const s = scoreOf(n), r = record(n), t = totalOf(n);
     lines.push([rankOf.get(n) ?? "", n, s ?? "", bonusOf(n) ?? "", t ?? "", gradeOf(t) ?? "", s === null ? "미평가" : "평가", isMissing(n) ? "없음(미디어 누락)" : "있음", r?.assignee ?? "", r?.comment ?? "",
-      r?.scoreBy ?? "", iso(r?.scoreAt), r?.bonusBy ?? "", iso(r?.bonusAt), r?.commentBy ?? "", iso(r?.commentAt), r?.tags ?? "", r?.tagsBy ?? "", iso(r?.tagsAt), ...thumbCells(n), (isMissing(n) ? coversOf(n) : coversOf(n).filter(p => (folders.get(n) || []).some(f => f.path === p))).length ? "예" : "아니요", r?.coverBy ?? "", iso(r?.coverAt),
+      r?.scoreBy ?? "", iso(r?.scoreAt), r?.bonusBy ?? "", iso(r?.bonusAt), r?.commentBy ?? "", iso(r?.commentAt), r?.tags ?? "", r?.tagsBy ?? "", iso(r?.tagsAt), ...thumbCells(n), (isMissing(n) ? coversOf(n) : coversOf(n).filter(p => (folders.get(n) || []).some(f => f.path === p))).join(" / "), r?.coverBy ?? "", iso(r?.coverAt),
       shownDesc(n).map(([p, t]) => `${p}: ${t.replace(/\s*\n\s*/g, " ")}`).join(" / "), r?.descBy ?? "", iso(r?.descAt)]);
   }
   if (!withDesc) for (const l of lines) l.splice(-3);   // 파일 설명 세 열(설명, 입력자, 시각)을 뺀다
