@@ -153,6 +153,9 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .g-C{color:#a16207}.cgrade.g-C{background:#fdf2c8}
 .g-D{color:#c2410c}.cgrade.g-D{background:#fde4d4}
 .g-F{color:#b91c1c}.cgrade.g-F{background:#fbdcdc}
+.recentChip{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;padding:1px 8px 1px 6px;border-radius:10px;background:#ccfbf1;border:1px solid #14b8a6;color:#0f766e;font-size:11.5px;font-weight:700;white-space:nowrap;cursor:default}
+.recentChip::before{content:"";width:7px;height:7px;border-radius:50%;background:#0d9488}
+.recentChip[hidden]{display:none}
 .cname{flex:1;min-width:0;font-size:16px;font-weight:700;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 .scorebox{display:flex;align-items:center;gap:2px;flex:none}
 .scorebox button{padding:2px 8px;font-weight:normal}
@@ -704,6 +707,7 @@ async function tx(mode, fn) {
 }
 async function save() {
   project.updatedAt = Date.now();
+  markRecent();
   try {
     await tx("readwrite", s => s.put(project));
     $("saved").textContent = "브라우저에 저장됨 " + new Date().toLocaleTimeString("ko-KR");
@@ -1482,8 +1486,9 @@ function buildCard(name) {
   comment.addEventListener("scroll", () => { chips.style.transform = `translateY(${-comment.scrollTop}px)`; });
   chipObserver.observe(cwrap);
   const rankTile = el("div", { className: "rankTile", title: "순위 · 등급 · 합계(점수 + 가감점)" }, rank, el("div", { className: "tg" }, grade, total));
-  card.append(el("div", { className: "ctop" }, handle, box, aiChip, cname), el("div", { className: "cmid" }, rankTile, thumbs), cwrap);
-  card.refs = { rank, input, comment, grade, bonusInput, total, chips, aiChip, tagSig: null };
+  const recent = el("span", { className: "recentChip", hidden: true });
+  card.append(el("div", { className: "ctop" }, handle, box, aiChip, cname, recent), el("div", { className: "cmid" }, rankTile, thumbs), cwrap);
+  card.refs = { rank, input, comment, grade, bonusInput, total, chips, aiChip, recent, tagSig: null };
   cwrap.card = card;
   card.addEventListener("click", e => {   // 카드의 빈 곳(빈 썸네일 칸, 순위·등급, 여백 등)을 눌러도 선택
     if (e.target.closest("button, input, textarea, a, .handle")) return;
@@ -1569,6 +1574,38 @@ function cardFor(name, rank) {
   updateCard(card, name, rank);
   return card;
 }
+/* 가장 최근에 바꾼 평가 카드 한 장: 현재 평가자 이름으로 입력한 기록 중 가장 나중 것 ("방금 어디까지 했지?")
+   다른 평가자의 기록(병합으로 들어온 것 포함)은 치지 않는다 */
+const RECENT_FIELDS = { score: "점수", bonus: "가감점", comment: "코멘트", tags: "태그", cover: "대표 썸네일", desc: "파일 설명", assignee: "담당자" };
+function lastMine() {
+  const who = $("evaluator").value.trim();
+  if (!project || !who) return null;
+  let best = null;
+  for (const [name, r] of Object.entries(project.data.candidates))
+    for (const f in RECENT_FIELDS) if (r?.[f + "By"] === who && Number.isFinite(r[f + "At"]) && (!best || r[f + "At"] > best.at)) best = { name, f, at: r[f + "At"] };
+  return best;
+}
+function agoShort(at) {
+  const m = Math.floor((Date.now() - at) / 60000);
+  if (m < 1) return "방금";
+  if (m < 60) return `${m}분 전`;
+  if (m < 24 * 60) return `${Math.floor(m / 60)}시간 전`;
+  const d = new Date(at), y = new Date(); y.setDate(y.getDate() - 1);
+  return d.toDateString() === y.toDateString() ? "어제" : `${d.getMonth() + 1}/${d.getDate()}`;
+}
+let recentName = null;
+function markRecent() {
+  const last = lastMine();
+  if (recentName && recentName !== last?.name) { const c = cards.get(recentName); if (c) c.refs.recent.hidden = true; }
+  recentName = last?.name ?? null;
+  const c = last && cards.get(last.name);
+  if (!c) return;
+  const r = record(last.name), v = last.f === "score" ? ` ${fmt(r.score)}` : last.f === "bonus" ? ` ${r.bonus ? (r.bonus > 0 ? "+" : "") + fmt(r.bonus) : "0"}` : "";
+  c.refs.recent.hidden = false;
+  c.refs.recent.textContent = agoShort(last.at);
+  c.refs.recent.title = `가장 최근에 바꾼 평가 카드 (현재 평가자 기준)\n${RECENT_FIELDS[last.f]}${v} · ${r[last.f + "By"]} · ${when(last.at)}`;
+}
+setInterval(markRecent, 60000);   // "n분 전" 갱신
 function renderBoard() {
   const line = $("dropLine") || el("div", { id: "dropLine" });
   if (!allNames().length) {
@@ -1592,6 +1629,7 @@ function renderBoard() {
   nodes.push(line);
   $("board").replaceChildren(el("div", { id: "tieBands" }), ...nodes);
   layoutTieBands();
+  markRecent();
 }
 /* 동점 묶음 띠: 화면에 보이는 평가 카드 중 합계가 같은 연속 카드를 하나의 띠로 감싼다 (묶음마다 색을 바꿈) */
 const TIE_COLORS = ["#f59e0b", "#10b981", "#8b5cf6", "#ef4444", "#0ea5e9"];
@@ -3624,6 +3662,7 @@ async function clearAllEvaluations() {
 try { $("evaluator").value = localStorage.getItem("pickboard.evaluator") || ""; } catch {}
 /* 평가자 이름이 없으면 점수·코멘트·드래그·담당 지정을 잠근다 */
 function markEvaluator() {
+  markRecent();
   const locked = !$("evaluator").value.trim();
   $("evaluator").classList.toggle("need", locked);
   $("evaluator").classList.toggle("nudge", locked && !!project);   // 자료 폴더를 연 뒤에는 평가자 이름 칸을 강조
