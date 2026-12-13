@@ -2510,7 +2510,7 @@ async function openProps() {
       const acts = c2.actions.filter(a => a.action !== "c2pa.opened");
       parts.push(tbl([["AI 생성 표시", c2.ai ? "있음 (AI로 생성되었다고 적혀 있음)" : "없음"], ["서명 인증서", c2.orgs.slice(0, 4).join(" · ")], ["만든 도구", c2.gen.join(" · ")]]));
       if ([...c2.orgs, ...c2.gen].some(v => /anthropic|claude/i.test(v)))   // Claude가 파일을 내보낼 때 붙이는 서명 (내려받기·변환에도 붙음)
-        parts.push(el("p", { className: "propNote", style: "margin:6px 0", textContent: "Anthropic 서명: Claude를 거쳐 저장된 파일입니다 (내려받기·변환·크기 조정 등). 이 서명만으로는 AI가 그렸다는 뜻이 아니며, 학생의 작업 방식과 무관할 수 있습니다." }));
+        parts.push(el("p", { className: "propNote", style: "margin:6px 0", textContent: "Anthropic 서명: Claude를 거쳐 저장된 파일입니다 (내려받기·변환·크기 조정 등). 이 서명만으로는 AI가 그렸다는 뜻이 아니며, 파일을 만든 사람의 작업 방식과 무관할 수 있습니다." }));
       if (acts.length) parts.push(el("table", {}, ...acts.map((a, k) => el("tr", {}, el("th", { textContent: `${k + 1}. ${ACT[a.action] || a.action}` }),
         el("td", { textContent: [a.description, a.softwareAgent, a.digitalSourceType ? a.digitalSourceType.split("/").pop() : ""].filter(Boolean).join(" · ") })))));
       parts.push(el("p", { className: "none", textContent: "서명이 진짜인지(암호 검증)는 확인하지 않았습니다." }));
