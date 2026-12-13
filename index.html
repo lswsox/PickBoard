@@ -755,11 +755,13 @@ function normalize(data) {
     if (dm.at !== null) { rec.desc = canonDesc(r?.desc); rec.descBy = dm.by; rec.descAt = dm.at; }
     putOwn(out.candidates, name, rec);
   }
-  const notes = cleanNotes(data?.scoreNotes);
-  if (Object.keys(notes).length) out.scoreNotes = notes;
+  if (data?.scoreNotes && typeof data.scoreNotes === "object") out.scoreNotes = cleanNotes(data.scoreNotes);   // 없으면 기본 기준을 쓴다
   return out;
 }
-/* 평가 기준 메모: 5점 단위 점수 → 짧은 문구 ({"85": "괜찮군"}). 프로젝트(평가 데이터)마다 하나 */
+/* 평가 기준 메모: 5점 단위 점수 → 짧은 문구 ({"85": "괜찮군"}). 프로젝트(평가 데이터)마다 하나.
+   한 번도 고치지 않았으면(scoreNotes 없음) 기본 기준을 보여 준다. 모두 지우면 빈 객체로 저장해 기본값이 다시 나오지 않게 한다 */
+const DEFAULT_NOTES = { 65: "제출에 의미", 70: "별로", 75: "아쉽다", 80: "평범", 85: "괜찮군", 90: "Good", 95: "최고" };
+const notesOf = () => project?.data?.scoreNotes ?? DEFAULT_NOTES;
 function cleanNotes(x) {
   const out = {};
   if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) {
@@ -1594,6 +1596,7 @@ function layoutTieBands() {
   if (!box) return;
   const board = $("board");
   const list = [...board.children].filter(c => c.classList.contains("card") && !c.classList.contains("unscored"));
+  for (const c of list) tieObserver.observe(c);   // 이미 지켜보는 카드는 무시됨
   const ties = new Map();   // 동점 묶음의 첫 카드 → 묶음 정보
   for (let i = 0, k = 0; i < list.length;) {
     const t = totalOf(list[i].dataset.name);
@@ -1634,19 +1637,19 @@ function tieHeadEl({ bk, tie }) {
   if (tie) h.style.setProperty("--tc", tie.color);
   h.append(el("span", { className: "tl" }), el("span", { textContent: tie ? `${fmt(tie.t)}점 · 동점 ${tie.n}개` : `${fmt(bk)}점` }), el("span", { className: "tl grow" }));
   if (bk !== null) {
-    const inp = el("input", { className: "tieNote", maxLength: 40, placeholder: "기준 입력", value: project.data.scoreNotes?.[bk] || "",
+    const inp = el("input", { className: "tieNote", maxLength: 40, placeholder: "기준 입력", value: notesOf()[bk] || "",
       title: `${fmt(bk)}~${fmt(bk + 4.5)}점 구간의 평가 기준\n이 점수대를 어떤 수준으로 볼지 평가자가 정해 두는 짧은 문구입니다. (예: 85 괜찮군, 90 Good)\n점수를 매길 때 기준이 흔들리지 않게 참고하는 용도이며, 점수·순위에는 영향을 주지 않습니다.\n클릭해서 입력 · Enter 저장 · Esc 취소 · 평가 내보내기(JSON)에 함께 저장됩니다.` });
     inp.onkeydown = e => {
       if (e.key === "Enter") inp.blur();
-      else if (e.key === "Escape") { inp.value = project.data.scoreNotes?.[bk] || ""; inp.blur(); }
+      else if (e.key === "Escape") { inp.value = notesOf()[bk] || ""; inp.blur(); }
     };
     inp.onchange = async () => {
       const v = inp.value.trim().slice(0, 40);
-      if (v === (project.data.scoreNotes?.[bk] || "")) return;
+      if (v === (notesOf()[bk] || "")) return;
       pushUndo(`${fmt(bk)}점 평가 기준`);
-      const notes = { ...(project.data.scoreNotes || {}) };
+      const notes = { ...notesOf() };
       if (v) notes[bk] = v; else delete notes[bk];
-      if (Object.keys(notes).length) project.data.scoreNotes = notes; else delete project.data.scoreNotes;
+      project.data.scoreNotes = notes;
       await save();
       say(v ? `${fmt(bk)}점 평가 기준: ${v}` : `${fmt(bk)}점 평가 기준을 지웠습니다.`);
     };
@@ -1654,7 +1657,10 @@ function tieHeadEl({ bk, tie }) {
   }
   return h;
 }
-new ResizeObserver(() => layoutTieBands()).observe($("board"));
+// 순위표 전체 크기뿐 아니라 카드 하나하나의 높이 변화도 지켜본다
+// (선택을 옮기면 한 카드는 접히고 다른 카드는 펼쳐져 전체 높이가 그대로일 수 있음)
+const tieObserver = new ResizeObserver(() => layoutTieBands());
+tieObserver.observe($("board"));
 
 /* 드래그: 순위가 매겨진 카드들 사이 어디에 놓을지 계산 */
 let dragName = null;
@@ -2006,7 +2012,9 @@ $("btnDelMissing").onclick = async () => {
 function reveal(name) {
   const card = cards.get(name);
   if (!card) return;
-  const sc = $("boardScroll"), top = card.offsetTop, bottom = top + card.offsetHeight;   // 세로로만 스크롤
+  let head = card;   // 카드 바로 위의 구분선(5점·동점)도 함께 보이게
+  while (head.previousElementSibling?.classList.contains("tieHead")) head = head.previousElementSibling;
+  const sc = $("boardScroll"), top = head.offsetTop, bottom = card.offsetTop + card.offsetHeight;   // 세로로만 스크롤
   const to = top < sc.scrollTop ? top - 8 : bottom > sc.scrollTop + sc.clientHeight ? bottom - sc.clientHeight + 8 : null;
   if (to === null) return;
   // 가까우면 부드럽게, 한 화면보다 멀면 기다리지 않도록 바로 이동 (리스트는 이름순, 순위표는 점수순이라 멀리 뛰는 일이 잦다)
@@ -3428,8 +3436,11 @@ async function mergeFrom(file) {
       }
       takeOnlyB(choices);
     }
-    const noteAdd = Object.keys(incoming.scoreNotes || {}).filter(k => !merged.scoreNotes?.[k]).length;
-    if (noteAdd) merged.scoreNotes = { ...incoming.scoreNotes, ...(merged.scoreNotes || {}) };   // 평가 기준 메모: 현재 값 유지, 비어 있는 점수만 가져옴
+    // 평가 기준 메모: 현재 기준을 고친 적이 없으면(기본 기준) 가져온 기준을 그대로 쓰고, 고친 적이 있으면 비어 있는 점수만 가져옴
+    const noteAdd = !incoming.scoreNotes ? 0 : !merged.scoreNotes ? Object.keys(incoming.scoreNotes).length
+      : Object.keys(incoming.scoreNotes).filter(k => !merged.scoreNotes[k]).length;
+    if (incoming.scoreNotes && !merged.scoreNotes) merged.scoreNotes = { ...incoming.scoreNotes };
+    else if (noteAdd) merged.scoreNotes = { ...incoming.scoreNotes, ...merged.scoreNotes };
     const missingNames = Object.keys(incoming.candidates).map(n => n.normalize("NFC")).filter(n => !folders.has(n) && hasData(merged.candidates[n]));
     project.data = merged; undoStack.length = 0;
     await save();
