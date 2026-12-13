@@ -127,9 +127,11 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .tieHead>.tl{height:2px;background:var(--tc);flex:0 0 14px}
 .tieHead>.tl.grow{flex:1}
 .tieHead.bucket{color:#6b7280}
-.tieNote{field-sizing:content;min-width:64px;max-width:260px;border:1px solid transparent;border-radius:4px;background:transparent;padding:0 4px;font:inherit;font-weight:bold;color:#374151;text-align:right}
+.tieNote{field-sizing:content;min-width:64px;max-width:280px;border:1px solid transparent;border-radius:10px;background:color-mix(in srgb,var(--tc) 45%,#1f2937);padding:1px 10px;font:inherit;font-size:13px;font-weight:800;color:#fff;text-align:center}
+.tieNote:hover,.tieNote:focus{color:#111827}
+.tieNote:placeholder-shown{background:transparent;border-color:transparent;font-size:12px}
 .tieNote::placeholder{color:#c4c8cf;font-weight:normal}
-.tieNote:hover{border-color:var(--line);background:#fff}
+.tieNote:hover{border-color:var(--tc);background:#fff}
 .tieNote:focus{border-color:var(--accent);background:#fff;outline:none;text-align:left}
 .card.moving{position:relative;z-index:2;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .ctop{display:flex;align-items:center;gap:8px;min-width:0}
@@ -1590,7 +1592,7 @@ function renderBoard() {
 }
 /* 동점 묶음 띠: 화면에 보이는 평가 카드 중 합계가 같은 연속 카드를 하나의 띠로 감싼다 (묶음마다 색을 바꿈) */
 const TIE_COLORS = ["#f59e0b", "#10b981", "#8b5cf6", "#ef4444", "#0ea5e9"];
-const bucketOf = t => Math.floor(t / 5 + 1e-9) * 5;   // 5점 단위 구간 (88 → 85)
+const bucketOf = t => Math.ceil(t / 5 - 1e-9) * 5;   // 5점 단위 구간, 올림 (77 → 80, 80 → 80)
 function layoutTieBands() {
   const box = $("tieBands");
   if (!box) return;
@@ -1638,7 +1640,7 @@ function tieHeadEl({ bk, tie }) {
   h.append(el("span", { className: "tl" }), el("span", { textContent: tie ? `${fmt(tie.t)}점 · 동점 ${tie.n}개` : `${fmt(bk)}점` }), el("span", { className: "tl grow" }));
   if (bk !== null) {
     const inp = el("input", { className: "tieNote", maxLength: 40, placeholder: "기준 입력", value: notesOf()[bk] || "",
-      title: `${fmt(bk)}~${fmt(bk + 4.5)}점 구간의 평가 기준\n이 점수대를 어떤 수준으로 볼지 평가자가 정해 두는 짧은 문구입니다. (예: 85 괜찮군, 90 Good)\n점수를 매길 때 기준이 흔들리지 않게 참고하는 용도이며, 점수·순위에는 영향을 주지 않습니다.\n클릭해서 입력 · Enter 저장 · Esc 취소 · 평가 내보내기(JSON)에 함께 저장됩니다.` });
+      title: `${fmt(bk - 4.5)}~${fmt(bk)}점 구간의 평가 기준\n이 점수대를 어떤 수준으로 볼지 평가자가 정해 두는 짧은 문구입니다. (예: 85 괜찮군, 90 Good)\n점수를 매길 때 기준이 흔들리지 않게 참고하는 용도이며, 점수·순위에는 영향을 주지 않습니다.\n클릭해서 입력 · Enter 저장 · Esc 취소 · 평가 내보내기(JSON)에 함께 저장됩니다.` });
     inp.onkeydown = e => {
       if (e.key === "Enter") inp.blur();
       else if (e.key === "Escape") { inp.value = notesOf()[bk] || ""; inp.blur(); }
