@@ -3610,11 +3610,25 @@ for (const id of ["showRanked", "showUnscored"]) {
   $(id).onchange = () => {
     try { localStorage.setItem("pickboard.boardFilter", JSON.stringify({ r: $("showRanked").checked, u: $("showUnscored").checked })); } catch {}
     if (!project) return;
-    // 선택한 카드가 화면의 같은 자리에 머물도록 스크롤을 맞춘다 (필터를 바꾸면 위쪽 카드가 늘거나 줄어 화면이 튀므로)
-    const sc = $("boardScroll"), card = current && cards.get(current);
-    const before = card?.isConnected ? card.offsetTop - sc.scrollTop : null;
+    // 화면이 튀지 않게 기준 카드를 정해 그 카드가 같은 자리에 머물도록 스크롤을 맞춘다
+    //  1) 선택한 카드가 화면에 보이고 있었고 계속 보이면 그 카드
+    //  2) 아니면 계속 보이는 카드 중 화면 안(또는 그 아래)에서 가장 위에 있던 카드. 화면 아래에 있었으면 맨 위로 올린다
+    //     (예: '평가'를 끄면 화면 아래쪽에 있던 미평가 카드의 첫 카드부터 보임)
+    //  3) 둘 다 없으면 새로 보이게 된 선택 카드를 가운데로
+    const sc = $("boardScroll"), pre = new Map();
+    for (const [n, c] of cards) if (c.isConnected) pre.set(n, c.offsetTop - sc.scrollTop);
     renderBoard(); markEvaluator();
-    if (card?.isConnected) sc.scrollTop = before !== null ? card.offsetTop - before : card.offsetTop - (sc.clientHeight - card.offsetHeight) / 2;
+    const shown = n => cards.get(n)?.isConnected;
+    const inView = y => y !== undefined && y + 20 > 0 && y < sc.clientHeight - 20;
+    let anchor = current && shown(current) && inView(pre.get(current)) ? current : null;
+    if (!anchor) for (const [n, y] of pre) if (shown(n) && y + cards.get(n).offsetHeight > 0 && (anchor === null || y < pre.get(anchor))) anchor = n;
+    if (anchor) {
+      const y = pre.get(anchor);
+      sc.scrollTop = cards.get(anchor).offsetTop - (y > sc.clientHeight - 40 ? 8 : y);
+    } else if (current && shown(current)) {
+      const card = cards.get(current);
+      sc.scrollTop = card.offsetTop - (sc.clientHeight - card.offsetHeight) / 2;
+    }
   };
 }
 
