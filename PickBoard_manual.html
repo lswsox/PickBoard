@@ -34,6 +34,7 @@ nav{position:sticky;top:18px;align-self:start;background:var(--panel);border:1px
 nav b{display:block;margin:0 8px 6px;font-size:13px;color:var(--sub)}
 nav a{display:flex;gap:8px;align-items:center;padding:4px 8px;border-radius:8px;color:var(--text);text-decoration:none;font-size:14px}
 nav a:hover{background:var(--sel);color:var(--accent)}
+nav a.on{background:var(--sel);color:var(--accent);font-weight:700;box-shadow:inset 3px 0 0 var(--accent)}
 nav a span{width:22px;text-align:center}
 main{min-width:0}
 section.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px 32px;margin-bottom:20px;box-shadow:0 6px 24px rgba(16,24,40,.05)}
@@ -634,6 +635,26 @@ document.getElementById("copyMail").addEventListener("click", async e => {
   clearTimeout(btn._t);
   btn._t = setTimeout(() => { btn.textContent = "📋 복사"; btn.classList.remove("done"); }, 1800);
 });
+/* 목차 하이라이트: 지금 화면 위쪽에 있는 장을 목차에서 표시 */
+(() => {
+  const links = [...document.querySelectorAll('nav a[href^="#"]')];
+  const secs = links.map(a => document.getElementById(a.getAttribute("href").slice(1)));
+  let cur = -1, raf = 0;
+  const update = () => {
+    raf = 0;
+    let i = 0;
+    for (let k = 0; k < secs.length; k++) if (secs[k] && secs[k].getBoundingClientRect().top <= innerHeight * 0.3) i = k;
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) i = secs.length - 1;   // 맨 아래까지 내리면 마지막 장
+    if (i === cur) return;
+    links[cur]?.classList.remove("on");
+    links[i].classList.add("on");
+    cur = i;
+    links[i].scrollIntoView({ block: "nearest" });   // 목차가 길어 잘려 있으면 목차 안에서 보이게
+  };
+  addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(update); }, { passive: true });
+  addEventListener("resize", update);
+  update();
+})();
 </script>
 </body>
 </html>
