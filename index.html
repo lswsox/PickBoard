@@ -159,6 +159,9 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 @keyframes recentPulse{0%{box-shadow:0 0 0 0 rgba(13,148,136,.75)}100%{box-shadow:0 0 0 10px rgba(13,148,136,0)}}
 @media (prefers-reduced-motion:reduce){.recentChip.pulse{animation:none}}
 .recentChip[hidden]{display:none}
+#btnRecentCard{display:inline-flex;align-items:center;gap:4px;margin:0 auto 0 8px;padding:1px 9px;border-radius:11px;border:1px solid #0f766e;background:#0d9488;color:#fff;font-size:12px;font-weight:700;cursor:pointer}
+#btnRecentCard:hover:not(:disabled){background:#0f766e}
+#btnRecentCard:disabled{background:#e5e7eb;border-color:#d1d5db;color:#9ca3af;cursor:default}
 .cname{flex:1;min-width:0;font-size:16px;font-weight:700;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 .scorebox{display:flex;align-items:center;gap:2px;flex:none}
 .scorebox button{padding:2px 8px;font-weight:normal}
@@ -516,6 +519,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <div class="split" id="split1" role="separator" aria-orientation="vertical" title="드래그하여 너비 조절 (더블클릭: 기본값)"></div>
   <section id="paneBoard">
     <div class="head" title="100점 만점 · ⠿ 끌어서 순위 변경"><strong><span class="paneLabel">순위표</span><span class="cardLabel" title="순위표에서 평가 대상 하나하나의 칸을 '평가 카드'라고 부릅니다.">평가 카드</span></strong>
+      <button id="btnRecentCard" type="button" disabled title="가장 최근에 바꾼 평가 카드로 이동 (현재 평가자 기준)"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 10l4 4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>최근 카드</button>
       <span class="boardFilters">
         <label><input type="checkbox" id="showRanked" checked> 평가 <span id="cntRanked"></span></label>
         <label><input type="checkbox" id="showUnscored" checked> 미평가 <span id="cntUnscored"></span></label>
@@ -1603,6 +1607,7 @@ function markRecent() {
   if (recentName && recentName !== last?.name) { const c = cards.get(recentName); if (c) c.refs.recent.hidden = true; }
   const moved = (last?.name ?? null) !== recentName;   // 다른 카드로 옮겨 갈 때만 깜빡임 (같은 카드에 코멘트를 이어 쓰는 동안은 조용히)
   recentName = last?.name ?? null;
+  $("btnRecentCard").disabled = !recentName;
   const c = last && cards.get(last.name);
   if (!c) return;
   const r = record(last.name), v = last.f === "score" ? ` ${fmt(r.score)}` : last.f === "bonus" ? ` ${r.bonus ? (r.bonus > 0 ? "+" : "") + fmt(r.bonus) : "0"}` : "";
@@ -1614,7 +1619,16 @@ function markRecent() {
   }
   c.refs.recent.title = `가장 최근에 바꾼 평가 카드 (현재 평가자 기준)\n${RECENT_FIELDS[last.f]}${v} · ${r[last.f + "By"]} · ${when(last.at)}`;
 }
-setInterval(markRecent, 60000);   // "n분 전" 갱신
+setInterval(markRecent, 60000);
+$("btnRecentCard").onclick = () => {
+  if (!recentName) return;
+  const c = cards.get(recentName);
+  if (!c?.isConnected) return say(`가장 최근에 바꾼 평가 카드 '${recentName}'는 지금 순위표 필터(평가/미평가, 담당자·평가자·태그 필터)에 가려져 있습니다.`, true);
+  select(recentName);
+  reveal(recentName);
+  scrollRowIntoView(recentName);
+  c.refs.recent.classList.remove("pulse"); void c.refs.recent.offsetWidth; c.refs.recent.classList.add("pulse");
+};   // "n분 전" 갱신
 function renderBoard() {
   const line = $("dropLine") || el("div", { id: "dropLine" });
   if (!allNames().length) {
