@@ -199,6 +199,7 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .thumbs{display:grid;grid-template-columns:repeat(5,var(--thumb));grid-auto-rows:var(--thumb);gap:4px;position:relative}
 .thumbs.moreL::before,.thumbs.moreR::after{position:absolute;top:50%;z-index:2;transform:translateY(-50%);width:14px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:4px;background:rgba(17,24,39,.72);color:#fff;font-size:15px;font-weight:700;pointer-events:none}
 .thumbs.moreL::before{content:"‹";left:-7px}
+.thumbs.sliding{overflow:clip;overflow-clip-margin:7px}   /* 미끄러지는 동안 밖으로 나간 칸을 가린다 (‹ › 표시는 7px 바깥이라 남김) */
 .thumbs.moreR::after{content:"›";right:-7px}   /* 앞뒤로 파일이 더 있음 */
 .cmid .nomedia{flex:1;margin:0}
 /* 첫 칸: 순위(크게) · 등급 · 합계 */
@@ -1448,7 +1449,7 @@ function requestThumb(tile, item) {
       return;
     }
     tile.querySelector(".label")?.remove();
-    tile.prepend(el("img", { src: url, alt: "" }));
+    if (!tile.querySelector("img")) tile.prepend(el("img", { src: url, alt: "" }));   // 썸네일 창을 밀 때 옮겨 온 이미지가 있으면 그대로
     if (aiFiles.has(item.key) && !tile.querySelector(".aiBadge")) { tile.append(aiBadge()); tile.title = (tile.title ? tile.title + "\n" : "") + AI_TIP; }
   });
 }
@@ -1472,15 +1473,17 @@ const thumbObserver = new IntersectionObserver(entries => {
 }, { root: $("boardScroll"), rootMargin: "400px 0px" });
 
 /* 카드 썸네일 5칸: 선택하지 않은 카드는 파일 순서의 처음 5개.
-   선택한 카드는 지금 보는 파일이 5칸 안에 있으면 창을 그대로 두고, 밖으로 나갈 때만 그 파일이 맨 왼쪽·맨 오른쪽 칸에
-   오도록 한 칸씩 민다. 앞뒤로 더 있으면 ‹ › 표시 */
+   선택한 카드는 지금 보는 파일이 가운데 세 칸(2~4번째) 안에 있으면 창을 그대로 두고, 1·5번째 칸으로 가려 할 때만
+   한 칸씩 민다 (가장자리 여유 1칸). 그래서 보는 파일 양옆에 이전·다음 파일이 늘 한 칸씩 보인다.
+   파일 목록의 맨 앞·맨 뒤에서는 더 밀 수 없으므로 끝 칸까지 간다. 앞뒤로 더 있으면 ‹ › 표시 */
+const THUMB_MARGIN = 1;
 const thumbWin = new Map();   // 선택한 카드의 썸네일 창 시작 위치 (평가 대상 이름 → 파일 순번)
 function thumbStart(name, files) {
   if (name !== current) { thumbWin.delete(name); return 0; }   // 다시 선택하면 화면에 보이던 처음 5개에서 시작
   const i = files.findIndex(f => f.key === currentFileKey);
   let start = thumbWin.get(name) ?? 0;
-  if (i >= 0 && i < start) start = i;                                   // 왼쪽 밖 → 맨 왼쪽 칸
-  else if (i >= start + COVER_MAX) start = i - COVER_MAX + 1;           // 오른쪽 밖 → 맨 오른쪽 칸
+  if (i >= 0 && i < start + THUMB_MARGIN) start = i - THUMB_MARGIN;                                    // 왼쪽 가장자리 → 왼쪽에 한 칸 남기고
+  else if (i > start + COVER_MAX - 1 - THUMB_MARGIN) start = i - (COVER_MAX - 1 - THUMB_MARGIN);   // 오른쪽 가장자리 → 오른쪽에 한 칸 남기고
   start = Math.max(0, Math.min(start, files.length - COVER_MAX));      // 파일이 줄었을 때 빈칸이 생기지 않게
   thumbWin.set(name, start);
   return start;
@@ -1512,10 +1515,23 @@ function slideThumbs(card, name) {   // 썸네일 창 위치가 바뀌었을 때
   const old = card.querySelector(".thumbs");
   if (!old) return;
   const files = orderedFiles(folders.get(name) || [], name);
-  if (String(thumbStart(name, files)) === old.dataset.start) return;
+  const from = +old.dataset.start, to = thumbStart(name, files);
+  if (to === from) return;
   const box = buildThumbs(name);
+  // 두 창에 함께 보이는 파일은 이미 그려진 이미지를 그대로 옮겨 온다 (새로 그리는 동안 칸이 잠깐 비지 않게)
+  const prev = new Map([...old.children].filter(t => t.dataset.key).map(t => [t.dataset.key, t.querySelector("img")]));
+  for (const t of box.children) { const img = prev.get(t.dataset.key); if (img) { t.querySelector(".label")?.remove(); t.prepend(img); } }
   old.replaceWith(box);
   loadThumbs(box);
+  // 한 칸 미끄러지는 짧은 애니메이션 (0.1초). 멀리 건너뛸 때(첫·마지막 파일로 이동 등)는 바로 바꾼다
+  const d = to - from;
+  if (Math.abs(d) >= COVER_MAX || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const pitch = box.children[1].offsetLeft - box.children[0].offsetLeft;
+  box.classList.add("sliding");
+  let left = box.children.length;
+  for (const t of box.children)
+    t.animate([{ transform: `translateX(${d * pitch}px)` }, { transform: "none" }], { duration: 100, easing: "ease-out" })
+      .finished.finally(() => { if (--left === 0) box.classList.remove("sliding"); });
 }
 
 /* ---------- 2열: 순위표 ---------- */
