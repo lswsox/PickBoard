@@ -354,6 +354,7 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #paneDetail:fullscreen .gTile{background:#1f2328}
 #preview iframe{width:100%;height:100%;border:0}
 #preview img,#preview video{width:100%;height:100%;object-fit:contain}   /* 창 크기에 맞춰 확대·축소 */
+#preview>img{object-fit:scale-down}   /* 이미지는 창보다 작으면 원본 크기(100%), 크면 창에 맞춰 줄임 */
 /* 이미지 확대 보기: 휠로 확대·축소(마우스 위치 기준), 창보다 크면 왼쪽 버튼으로 끌어서 이동, 더블클릭하면 창에 맞춤 */
 #previewWrap{flex:1;min-height:0;min-width:0;position:relative;display:flex;flex-direction:column}
 /* 창 이름(평가 리스트·순위표·상세보기·파일 설명): 모두 같은 모양 */
@@ -3016,7 +3017,7 @@ async function swapPreview(node, seq, url) {
   // 확대·축소 대상: 이미지와 동영상 (동영상의 클릭·더블클릭은 재생 조작 그대로)
   const img = () => ["IMG", "VIDEO"].includes(box.firstElementChild?.tagName) ? box.firstElementChild : null;
   const nw = m => m.naturalWidth || m.videoWidth || 0, nh = m => m.naturalHeight || m.videoHeight || 0;
-  const fitScale = im => Math.min(box.clientWidth / nw(im), box.clientHeight / nh(im));
+  const fitScale = im => Math.min(box.clientWidth / nw(im), box.clientHeight / nh(im), im.tagName === "IMG" ? 1 : Infinity);   // 이미지는 100%보다 키우지 않음
   let scale = 0;   // 확대 중일 때 원본 픽셀 대비 배율 (0 = 창에 맞춤)
   function drawnRect(im) {   // 지금 화면에 그려진 이미지 영역
     if (box.classList.contains("zoomed")) return im.getBoundingClientRect();
