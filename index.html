@@ -194,7 +194,10 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .bonusTotal{font-size:17px;font-weight:800;color:#1f2328;font-variant-numeric:tabular-nums;flex:none}
 .bonusTotal:empty{display:none}
 .cmid{display:flex;gap:4px;margin:8px 0 6px}
-.thumbs{display:grid;grid-template-columns:repeat(5,var(--thumb));grid-auto-rows:var(--thumb);gap:4px}
+.thumbs{display:grid;grid-template-columns:repeat(5,var(--thumb));grid-auto-rows:var(--thumb);gap:4px;position:relative}
+.thumbs.moreL::before,.thumbs.moreR::after{position:absolute;top:50%;z-index:2;transform:translateY(-50%);width:14px;height:26px;display:flex;align-items:center;justify-content:center;border-radius:4px;background:rgba(17,24,39,.72);color:#fff;font-size:15px;font-weight:700;pointer-events:none}
+.thumbs.moreL::before{content:"‹";left:-7px}
+.thumbs.moreR::after{content:"›";right:-7px}   /* 앞뒤로 파일이 더 있음 */
 .cmid .nomedia{flex:1;margin:0}
 /* 첫 칸: 순위(크게) · 등급 · 합계 */
 .rankTile{flex:none;width:var(--thumb);height:var(--thumb);box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid var(--line);background:#fff;border-radius:6px}
@@ -1459,13 +1462,49 @@ const thumbObserver = new IntersectionObserver(entries => {
   for (const e of entries) {
     if (!e.isIntersecting) continue;
     thumbObserver.unobserve(e.target);
-    const media = mediaOf(folders.get(e.target.dataset.name) || [], e.target.dataset.name);
-    e.target.querySelectorAll(".thumb[data-i]").forEach(t => {
-      const item = media[t.dataset.i];
-      if (item && isVisual(item.path)) requestThumb(t, item);
-    });
+    loadThumbs(e.target.querySelector(".thumbs"));
   }
 }, { root: $("boardScroll"), rootMargin: "400px 0px" });
+
+/* 카드 썸네일 5칸: 선택한 카드는 지금 보는 파일이 가운데(3번째) 오도록 파일 순서를 따라 움직이고
+   (맨 앞·맨 뒤 근처는 예외), 선택하지 않은 카드는 파일 순서의 처음 5개. 앞뒤로 더 있으면 ‹ › 표시 */
+function thumbStart(name, files) {
+  if (name !== current) return 0;
+  const i = files.findIndex(f => f.key === currentFileKey);
+  return i < 0 ? 0 : Math.max(0, Math.min(i - 2, files.length - COVER_MAX));
+}
+function buildThumbs(name) {
+  const files = orderedFiles(folders.get(name) || [], name), start = thumbStart(name, files);
+  const items = files.slice(start, start + COVER_MAX), covers = coversOf(name);
+  const box = el("div", { className: "thumbs" }, ...Array.from({ length: COVER_MAX }, (_, i) => {
+    const item = items[i];
+    if (!item) return el("span", { className: "thumb none" });
+    const t = el("button", { className: "thumb" + (canPreview(item.path) ? "" : " noPreview"), title: item.path, onclick: () => select(name, item) }, textThumb(item.path));
+    if (VIDEO.has(EXT(item.path))) t.append(el("span", { className: "play", textContent: "▶" }));
+    if (covers.includes(item.path)) { t.title = "대표 썸네일 · " + item.path; t.append(coverDot()); }
+    if (aiFiles.has(item.key)) { t.append(aiBadge()); t.title += "\n" + AI_TIP; }
+    t.dataset.key = item.key;
+    return t;
+  }));
+  box._items = items;
+  box.dataset.start = start;
+  box.classList.toggle("moreL", start > 0);
+  box.classList.toggle("moreR", start + COVER_MAX < files.length);
+  if (start > 0 || start + COVER_MAX < files.length) box.title = `파일 ${start + 1}~${Math.min(files.length, start + COVER_MAX)} / 모두 ${files.length}개`;
+  return box;
+}
+function loadThumbs(box) {
+  box?._items?.forEach((item, i) => { if (isVisual(item.path)) requestThumb(box.children[i], item); });
+}
+function slideThumbs(card, name) {   // 썸네일 창 위치가 바뀌었을 때만 다시 만든다
+  const old = card.querySelector(".thumbs");
+  if (!old) return;
+  const files = orderedFiles(folders.get(name) || [], name);
+  if (String(thumbStart(name, files)) === old.dataset.start) return;
+  const box = buildThumbs(name);
+  old.replaceWith(box);
+  loadThumbs(box);
+}
 
 /* ---------- 2열: 순위표 ---------- */
 function scoreBox(name, keepInput) {
@@ -1510,20 +1549,8 @@ function buildCard(name) {
   const aiChip = el("span", { className: "aiChip", hidden: true });
   let input, bonusInput, total;
   const box = el("span", { className: "scorebox" }, ...scoreBox(name, (i, b, t) => { input = i; bonusInput = b; total = t; }));
-  const media = mediaOf(folders.get(name) || [], name);
-  const covers = coversOf(name);
-  const thumbs = media.length
-    ? el("div", { className: "thumbs" }, ...Array.from({ length: COVER_MAX }, (_, i) => {
-        const item = media[i];
-        if (!item) return el("span", { className: "thumb none" });
-        const ext = EXT(item.path);
-        const t = el("button", { className: "thumb" + (canPreview(item.path) ? "" : " noPreview"), title: item.path, onclick: () => select(name, item) }, textThumb(item.path));
-        if (VIDEO.has(ext)) t.append(el("span", { className: "play", textContent: "▶" }));
-        if (covers.includes(item.path)) { t.title = "대표 썸네일 · " + item.path; t.append(coverDot()); }
-        t.dataset.i = i;
-        t.dataset.key = item.key;
-        return t;
-      }))
+  const thumbs = (folders.get(name) || []).length
+    ? buildThumbs(name)
     : isMissing(name) ? el("div", { className: "nomedia missing", textContent: "미디어 누락 — 이 PC의 자료 폴더에 이 평가 대상 폴더가 없습니다", title: "평가 기록만 있고 폴더가 없습니다. 폴더 이름이 다르거나 빠졌는지 확인하세요." })
     : el("div", { className: "nomedia", textContent: "파일 없음" });
   const comment = el("textarea", { className: "ccomment", placeholder: "코멘트 입력", ariaLabel: name + " 코멘트" });
@@ -2362,6 +2389,7 @@ function clearPreview(message) {
 let currentFileKey = null;
 /* 평가 카드에서 지금 상세 보기에 열린 썸네일에 테두리 */
 function markViewing(card, name) {   // 선택한 카드: 지금 보는 썸네일(굵은 주황) · 다른 카드: 마지막으로 본 썸네일(얇은 테두리)
+  slideThumbs(card, name);
   const last = Object.hasOwn(lastViewed, name) ? name + "/" + lastViewed[name] : null;
   for (const t of card.querySelectorAll(".thumb[data-key]")) {
     t.classList.toggle("viewing", name === current && t.dataset.key === currentFileKey);
@@ -3706,7 +3734,6 @@ async function mergeFrom(file) {
 };
 
 /* CSV: 평가 카드에 실제로 보이는 썸네일 5칸 (직접 지정한 것 + 자동으로 채운 것) */
-const thumbCells = n => { const m = isMissing(n) ? orderOf(n) : mediaOf(folders.get(n) || [], n).map(f => f.path); return Array.from({ length: COVER_MAX }, (_, i) => m[i] ?? ""); };
 /* 오프라인 PickBoard: 이 페이지의 원래 HTML을 PickBoard_v버전.html 하나로 내려받는다(도움말은 넣지 않음).
    받은 파일에서는 도움말 링크가 온라인 도움말 주소를 열도록 바꾸고, 오프라인 PickBoard 버튼은 숨긴다 */
 const ONLINE_MANUAL = "https://lswsox.github.io/PickBoard/PickBoard_manual.html";
@@ -3803,13 +3830,13 @@ $("csvOk").onclick = async () => {
     return `"${s.replaceAll('"', '""')}"`;
   };
   const { ranked, unscored, rankOf } = ranking();
-    const lines = [["순위", "평가 대상", "점수(100)", "가감점", "합계", "등급", "상태", "자료 폴더", "담당자", "코멘트", "점수 입력자", "점수 입력 시각", "가감점 입력자", "가감점 입력 시각", "코멘트 입력자", "코멘트 입력 시각", "태그", "태그 입력자", "태그 입력 시각", "썸네일 1", "썸네일 2", "썸네일 3", "썸네일 4", "썸네일 5", "대표 썸네일", "대표 썸네일 지정자", "대표 썸네일 지정 시각", "파일 설명", "파일 설명 입력자", "파일 설명 입력 시각"]];
+    const lines = [["순위", "평가 대상", "점수(100)", "가감점", "합계", "등급", "상태", "자료 폴더", "담당자", "코멘트", "점수 입력자", "점수 입력 시각", "가감점 입력자", "가감점 입력 시각", "코멘트 입력자", "코멘트 입력 시각", "태그", "태그 입력자", "태그 입력 시각", "파일 설명", "파일 설명 입력자", "파일 설명 입력 시각"]];
   const withDesc = $("csvDesc").checked;
   const iso = at => Number.isFinite(at) && at ? new Date(at).toLocaleString("sv-SE") : "";
   for (const n of [...ranked, ...unscored]) {
     const s = scoreOf(n), r = record(n), t = totalOf(n);
     lines.push([rankOf.get(n) ?? "", n, s ?? "", bonusOf(n) ?? "", t ?? "", gradeOf(t) ?? "", s === null ? "미평가" : "평가", isMissing(n) ? "없음(미디어 누락)" : "있음", r?.assignee ?? "", r?.comment ?? "",
-      r?.scoreBy ?? "", iso(r?.scoreAt), r?.bonusBy ?? "", iso(r?.bonusAt), r?.commentBy ?? "", iso(r?.commentAt), r?.tags ?? "", r?.tagsBy ?? "", iso(r?.tagsAt), ...thumbCells(n), (isMissing(n) ? coversOf(n) : coversOf(n).filter(p => (folders.get(n) || []).some(f => f.path === p))).join(" / "), r?.coverBy ?? "", iso(r?.coverAt),
+      r?.scoreBy ?? "", iso(r?.scoreAt), r?.bonusBy ?? "", iso(r?.bonusAt), r?.commentBy ?? "", iso(r?.commentAt), r?.tags ?? "", r?.tagsBy ?? "", iso(r?.tagsAt),
       shownDesc(n).map(([p, t]) => `${p}: ${t.replace(/\s*\n\s*/g, " ")}`).join(" / "), r?.descBy ?? "", iso(r?.descAt)]);
   }
   if (!withDesc) for (const l of lines) l.splice(-3);   // 파일 설명 세 열(설명, 입력자, 시각)을 뺀다
