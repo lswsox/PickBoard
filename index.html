@@ -3181,10 +3181,17 @@ function refreshViews(movedName) {
       board.style.paddingTop = (parseFloat(board.style.paddingTop) || 8) + padT + "px";   // 이미 둔 여백에 더한다
       board.style.paddingBottom = (parseFloat(board.style.paddingBottom) || 8) + padB + "px";
       want += padT;
+      layoutTieBands();   // 여백만큼 카드가 밀려도 ResizeObserver는 알 수 없으므로(크기는 그대로) 띠 위치를 직접 다시 잡는다 (아래 off도 같은 이유)
       // 카드는 다시 그리면서 잠깐 문서에서 빠졌다 들어오므로 mouseleave는 믿을 수 없다 → 마우스가 실제로 다른 곳으로 갈 때 지운다
       const off = e => {
         if (e.target.closest?.(".card") === mc) return;
         board.style.paddingTop = board.style.paddingBottom = "";
+        /* 여백을 지우면 카드들이 위로 당겨지지만, 띠(#tieBands)는 예전 좌표에 남는다.
+           띠는 ResizeObserver(카드·순위표 크기 변화)로만 다시 계산되는데, 여백 변경은 위치만 바꾸고
+           관찰 대상의 내용 크기는 바꾸지 않아 알림이 오지 않기 때문이다.
+           (증상: 점수를 직접 입력해 동점이 된 직후 마우스를 카드 밖으로 옮기면 띠가 엉뚱한 곳에 남아 묶이지 않은 것처럼 보이고,
+           다른 카드를 선택해 다시 그려야 맞춰졌다.) 그래서 여기서 직접 다시 잡는다. */
+        layoutTieBands();
         document.removeEventListener("pointermove", off, true);
       };
       document.removeEventListener("pointermove", padOff, true);
