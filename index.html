@@ -217,8 +217,6 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .thumb.noPreview .label small{color:#8a1c1c}
 .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .aiBadge{position:absolute;left:2px;top:2px;z-index:1;padding:0 4px;border-radius:4px;background:#6d28d9;color:#fff;font:700 10px/15px system-ui,sans-serif;letter-spacing:.3px;box-shadow:0 0 0 1px rgba(255,255,255,.7);pointer-events:none}
-.aiChip{flex:none;padding:0 6px;border-radius:9px;background:#6d28d9;color:#fff;font-size:11px;font-weight:700;line-height:18px;cursor:default}
-.aiChip[hidden]{display:none}
 #files button.hasAi::before{content:"AI";display:inline-block;margin-right:4px;padding:0 3px;border-radius:3px;background:#6d28d9;color:#fff;font-size:10px;font-weight:700;line-height:14px}
 .coverDot{position:absolute;right:3px;top:3px;z-index:1;width:9px;height:9px;border-radius:50%;background:#ffd43b;box-shadow:0 0 0 1.5px #4d3b00,0 0 0 3px rgba(255,255,255,.8);pointer-events:none}
 .gTile .coverDot{right:7px;top:7px;width:13px;height:13px}
@@ -1384,14 +1382,10 @@ async function pumpAi() {
   }
   aiBusy = false;
 }
-const aiCountOf = name => (folders.get(name) || []).filter(f => aiFiles.has(f.key)).length;
-function markAiCard(name) {
-  const card = cards.get(name);
-  if (card?.refs?.aiChip) {
-    const n = aiCountOf(name), chip = card.refs.aiChip;
-    chip.hidden = !n; chip.textContent = "AI";   // 개수는 툴팁에만 (이름을 덜 가리게)
-    chip.title = n ? `AI 생성 정보가 있는 이미지 ${n}개 (참고용)\n` + (folders.get(name) || []).filter(f => aiFiles.has(f.key)).map(f => f.path).join("\n") : "";
-  }
+function markAiCard(name) {   // AI 생성 정보는 카드 이름 옆이 아니라 썸네일·파일 목록에만 표시 (검사가 썸네일보다 늦게 끝나도 붙도록 여기서도 붙인다)
+  const box = cards.get(name)?.querySelector(".thumbs");
+  if (box) for (const t of box.children)
+    if (t.dataset.key && aiFiles.has(t.dataset.key) && !t.querySelector(".aiBadge")) { t.append(aiBadge()); t.title += "\n" + AI_TIP; }
   if (name === current) for (const btn of $("files").children) btn.classList.toggle("hasAi", aiFiles.has(btn.dataset.key));
 }
 let thumbCache = new Map(), thumbQueue = [], thumbActive = 0, thumbGen = 0;
@@ -1574,7 +1568,6 @@ function buildCard(name) {
   const rank = el("span", { className: "crank" });
   const grade = el("span", { className: "cgrade" });
   const cname = el("span", { className: "cname", textContent: name, title: name, onclick: () => select(name) });
-  const aiChip = el("span", { className: "aiChip", hidden: true });
   let input, bonusInput, total;
   const box = el("span", { className: "scorebox" }, ...scoreBox(name, (i, b, t) => { input = i; bonusInput = b; total = t; }));
   const thumbs = (folders.get(name) || []).length
@@ -1605,8 +1598,8 @@ function buildCard(name) {
   chipObserver.observe(cwrap);
   const rankTile = el("div", { className: "rankTile", title: "순위 · 등급 · 합계(점수 + 가감점)" }, rank, el("div", { className: "tg" }, grade, total));
   const recent = el("span", { className: "recentChip", hidden: true });
-  card.append(el("div", { className: "ctop" }, handle, box, aiChip, cname), el("div", { className: "cmid" }, rankTile, thumbs), cwrap, recent);
-  card.refs = { rank, input, comment, grade, bonusInput, total, chips, aiChip, recent, tagSig: null };
+  card.append(el("div", { className: "ctop" }, handle, box, cname), el("div", { className: "cmid" }, rankTile, thumbs), cwrap, recent);
+  card.refs = { rank, input, comment, grade, bonusInput, total, chips, recent, tagSig: null };
   cwrap.card = card;
   card.addEventListener("click", e => {   // 카드의 빈 곳(빈 썸네일 칸, 순위·등급, 여백 등)을 눌러도 선택
     if (e.target.closest("button, input, textarea, a, .handle")) return;
