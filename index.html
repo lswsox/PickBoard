@@ -405,8 +405,9 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 #zoomBar button.on{background:#fff;color:#1f2328;border-radius:6px}
 #preview.pixelated img{image-rendering:pixelated}   /* 원본보다 크게 볼 때만 적용 (축소할 때는 계단 현상이 생기므로) */
 #preview.zoomed{align-items:safe center;justify-content:safe center;scrollbar-width:none}
-#preview.zoomed img{flex:none;max-width:none;max-height:none;object-fit:fill}
+#preview.zoomed :is(img,video){flex:none;max-width:none;max-height:none;object-fit:fill}
 #preview.zoomed.pannable img{cursor:grab}
+#preview.zoomed.dragging video{cursor:grabbing}
 #preview.zoomed.dragging img{cursor:grabbing}
 #preview pre{align-self:stretch;width:100%;margin:0;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .evaluator{display:flex;align-items:center;gap:6px;margin-right:10px;font-weight:600}
@@ -599,7 +600,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
     <div id="viewArea">
       <div id="previewWrap">
         <div id="preview"><div class="empty">순위표에서 평가 대상을 선택하세요.</div></div>
-        <div id="zoomBar" hidden><button id="zoomOut" title="축소">−</button><input id="zoomRange" type="range" min="0" max="1000" value="0" title="확대 배율"><button id="zoomIn" title="확대">+</button><span id="zoomPct">100%</span><button id="zoom100" title="원본 크기(100%)로 보기">100%</button><button id="zoomFit" title="창에 맞춤 (더블클릭)">맞춤</button></div>
+        <div id="zoomBar" hidden><button id="zoomOut" title="축소">−</button><input id="zoomRange" type="range" min="0" max="1000" value="0" title="확대 배율"><button id="zoomIn" title="확대">+</button><span id="zoomPct">100%</span><button id="zoom100" title="원본 크기(100%)로 보기">100%</button><button id="zoomFit" title="창에 맞춤 (이미지는 더블클릭으로도)">맞춤</button></div>
       </div>
       <div id="descSplit" title="끌어서 설명 칸 크기 조절 (더블클릭: 기본 크기)"></div>
       <div id="descBox" hidden>
@@ -2984,12 +2985,14 @@ async function swapPreview(node, seq, url) {
    창보다 크게 확대되면 왼쪽 버튼으로 끌어서 이동, 더블클릭하면 창에 맞춤 */
 (() => {
   const box = $("preview");
-  const img = () => box.firstElementChild?.tagName === "IMG" ? box.firstElementChild : null;
-  const fitScale = im => Math.min(box.clientWidth / im.naturalWidth, box.clientHeight / im.naturalHeight);
+  // 확대·축소 대상: 이미지와 동영상 (동영상의 클릭·더블클릭은 재생 조작 그대로)
+  const img = () => ["IMG", "VIDEO"].includes(box.firstElementChild?.tagName) ? box.firstElementChild : null;
+  const nw = m => m.naturalWidth || m.videoWidth || 0, nh = m => m.naturalHeight || m.videoHeight || 0;
+  const fitScale = im => Math.min(box.clientWidth / nw(im), box.clientHeight / nh(im));
   let scale = 0;   // 확대 중일 때 원본 픽셀 대비 배율 (0 = 창에 맞춤)
   function drawnRect(im) {   // 지금 화면에 그려진 이미지 영역
     if (box.classList.contains("zoomed")) return im.getBoundingClientRect();
-    const b = box.getBoundingClientRect(), f = fitScale(im), w = im.naturalWidth * f, h = im.naturalHeight * f;
+    const b = box.getBoundingClientRect(), f = fitScale(im), w = nw(im) * f, h = nh(im) * f;
     return { left: b.left + (box.clientWidth - w) / 2, top: b.top + (box.clientHeight - h) / 2, width: w, height: h };
   }
   const maxScale = im => Math.max(fitScale(im) * 32, 32);   // 창에 맞춘 크기의 32배 또는 원본의 32배(3200%) 중 큰 쪽까지
@@ -3000,8 +3003,8 @@ async function swapPreview(node, seq, url) {
   let sliding = false;   // 줌 슬라이더를 끄는 중에는 막대를 숨기지 않는다
   function updateBar() {
     const im = img(), bar = $("zoomBar");
-    const imOk = im && im.naturalWidth;
-    box.classList.toggle("pixelated", !!(imOk && pixelMode && (scale || fitScale(im)) > 1.001));   // 원본보다 크게 볼 때만
+    const imOk = im && nw(im);
+    box.classList.toggle("pixelated", !!(imOk && im.tagName === "IMG" && pixelMode && (scale || fitScale(im)) > 1.001));   // 원본보다 크게 볼 때만
     $("btnPixel").classList.toggle("on", pixelMode);
     if (!imOk || (!scale && !sliding)) { bar.hidden = true; $("zoomRange").value = 0; return; }
     const f = fitScale(im), cur = scale || f, lo = minScale(im);
@@ -3042,7 +3045,7 @@ async function swapPreview(node, seq, url) {
     if (Math.abs(next - f) <= f * 0.002) return fit();
     const r = drawnRect(im);
     const fx = Math.min(1, Math.max(0, (cx - r.left) / r.width)), fy = Math.min(1, Math.max(0, (cy - r.top) / r.height));
-    const w = Math.round(im.naturalWidth * next), h = Math.round(im.naturalHeight * next);
+    const w = Math.round(nw(im) * next), h = Math.round(nh(im) * next);
     im.style.width = w + "px"; im.style.height = h + "px";
     box.classList.add("zoomed");
     box.classList.toggle("pannable", w > box.clientWidth || h > box.clientHeight);
@@ -3054,27 +3057,35 @@ async function swapPreview(node, seq, url) {
   }
   box.addEventListener("wheel", e => {
     const im = img();
-    if (!im || !im.naturalWidth) return;
+    if (!im || !nw(im)) return;
     e.preventDefault();
     const cur = scale || fitScale(im);
     zoomAt(im, cur * Math.exp(-Math.max(-300, Math.min(300, e.deltaY)) * 0.0015), e.clientX, e.clientY);
   }, { passive: false });
-  box.addEventListener("dblclick", e => { if (img()) fit(); });
+  box.addEventListener("dblclick", e => { if (img()?.tagName === "IMG") fit(); });   // 동영상의 더블클릭은 브라우저 기본 동작(전체 화면)
   let drag = null;
   box.addEventListener("pointerdown", e => {
-    if (e.button !== 0 || e.target.tagName !== "IMG") return;
-    e.preventDefault();   // 이미지 끌어서 저장하기 방지
+    if (e.button !== 0 || !["IMG", "VIDEO"].includes(e.target.tagName)) return;
+    const video = e.target.tagName === "VIDEO";
+    if (!video) e.preventDefault();   // 이미지 끌어서 저장하기 방지
     if (!box.classList.contains("pannable")) return;
-    drag = { x: e.clientX, y: e.clientY, sl: box.scrollLeft, st: box.scrollTop };
-    box.classList.add("dragging");
-    box.setPointerCapture(e.pointerId);
+    // 동영상은 조금 끌었을 때부터 화면 이동 (그냥 클릭하면 재생·정지)
+    drag = { x: e.clientX, y: e.clientY, sl: box.scrollLeft, st: box.scrollTop, id: e.pointerId, on: !video };
+    if (drag.on) { box.classList.add("dragging"); box.setPointerCapture(e.pointerId); }
   });
   box.addEventListener("pointermove", e => {
     if (!drag) return;
+    if (!drag.on) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+      drag.on = drag.moved = true; box.classList.add("dragging"); box.setPointerCapture(drag.id);
+    }
     box.scrollLeft = drag.sl - (e.clientX - drag.x);
     box.scrollTop = drag.st - (e.clientY - drag.y);
   });
-  const end = () => { drag = null; box.classList.remove("dragging"); };
+  // 동영상을 끌어서 옮긴 뒤에는 그 클릭으로 재생·정지되지 않게
+  box.addEventListener("click", e => { if (dragMoved) { e.preventDefault(); e.stopPropagation(); dragMoved = false; } }, true);
+  let dragMoved = false;
+  const end = () => { if (drag?.moved) dragMoved = true; setTimeout(() => { dragMoved = false; }, 0); drag = null; box.classList.remove("dragging"); };
   box.addEventListener("pointerup", end);
   box.addEventListener("pointercancel", end);
   window.addEventListener("resize", () => { if (scale && img()) zoomAt(img(), scale, ...center()); });
