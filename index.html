@@ -3812,6 +3812,17 @@ $("btnFile").onclick = e => { e.stopPropagation(); setFileMenu($("fileMenu").hid
 $("fileMenu").addEventListener("click", e => { if (e.target.closest("button:not(:disabled)")) setFileMenu(false); });   // 항목을 누르면 닫고 그 기능을 실행
 document.addEventListener("click", e => { if (!$("fileMenu").hidden && !e.target.closest(".fileMenuWrap")) setFileMenu(false); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("fileMenu").hidden) { setFileMenu(false); $("btnFile").focus(); } });
+/* Esc로 글 입력 상태에서 빠져나오기: 입력 칸(코멘트, 파일 설명, 점수, 태그 입력 등)에 커서가 있으면 단축키가 막히므로
+   Esc를 누르면 그 칸의 포커스를 풀어 바로 단축키를 쓸 수 있게 한다. 입력한 내용은 그대로 둔다 (지우지 않음).
+   - 다른 Esc 동작이 먼저 처리한 경우(이름 검색 지우기, 기준 문구 입력 취소 등: preventDefault)는 건드리지 않는다.
+     이름 검색은 첫 Esc로 글자를 지우고, 다음 Esc로 빠져나온다.
+   - 대화창 안에서는 Esc가 창 닫기이므로 건드리지 않는다. */
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || e.defaultPrevented) return;
+  const t = document.activeElement;
+  if (!t || t.closest("dialog") || !t.matches("input, textarea, select, video, audio, [contenteditable]")) return;
+  t.blur();
+});
 /* Ctrl+S 평가 저장 · Ctrl+O 평가 불러오기 (브라우저의 페이지 저장·파일 열기 대신). 글 입력 중에도 동작, 다른 창이 떠 있으면 무시 */
 document.addEventListener("keydown", e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
