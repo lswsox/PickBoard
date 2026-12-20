@@ -3812,6 +3812,24 @@ $("btnFile").onclick = e => { e.stopPropagation(); setFileMenu($("fileMenu").hid
 $("fileMenu").addEventListener("click", e => { if (e.target.closest("button:not(:disabled)")) setFileMenu(false); });   // 항목을 누르면 닫고 그 기능을 실행
 document.addEventListener("click", e => { if (!$("fileMenu").hidden && !e.target.closest(".fileMenuWrap")) setFileMenu(false); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("fileMenu").hidden) { setFileMenu(false); $("btnFile").focus(); } });
+/* 스페이스바 = 상세 보기의 동영상·음성 재생/일시정지.
+   브라우저 기본 동작은 막는다: 방금 클릭한 버튼(−5/+5, 파일 순서 ▶, 썸네일 등)이 스페이스바로 다시 눌려 점수·순서가 바뀌거나,
+   목록이 스크롤되거나, 필터 체크박스가 바뀌는 일이 없도록. 그래서 동영상이 아닐 때는 아무 일도 하지 않는다.
+   - 글 입력 칸에서는 공백 입력 그대로 (Esc로 빠져나온 뒤 쓰면 된다)
+   - 영상·음성 화면을 직접 클릭해 포커스가 그쪽에 있으면 브라우저 기본 재생 기능에 맡긴다 (두 번 토글되지 않게)
+   - 대화창·파일 메뉴가 열려 있으면 건드리지 않는다 */
+const isTextEntry = t => t.matches("textarea, select, [contenteditable]") ||
+  (t.tagName === "INPUT" && !/^(checkbox|radio|button|submit|reset|range|color|file)$/.test(t.type));
+document.addEventListener("keydown", e => {
+  if (e.key !== " " || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = document.activeElement;
+  if (t && (t.closest("dialog") || isTextEntry(t) || t.matches("video, audio"))) return;
+  if (!$("fileMenu").hidden) return;
+  e.preventDefault();
+  if (e.repeat) return;   // 누르고 있어도 한 번만
+  const m = $("preview").querySelector("video, audio");
+  if (m && !m.dataset.failed) { if (m.paused) m.play().catch(() => {}); else m.pause(); }
+});
 /* Esc로 글 입력 상태에서 빠져나오기: 입력 칸(코멘트, 파일 설명, 점수, 태그 입력 등)에 커서가 있으면 단축키가 막히므로
    Esc를 누르면 그 칸의 포커스를 풀어 바로 단축키를 쓸 수 있게 한다. 입력한 내용은 그대로 둔다 (지우지 않음).
    - 다른 Esc 동작이 먼저 처리한 경우(이름 검색 지우기, 기준 문구 입력 취소 등: preventDefault)는 건드리지 않는다.
