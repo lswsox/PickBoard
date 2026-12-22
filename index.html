@@ -19,7 +19,7 @@ header h1 .appIcon{flex:none}
 .offBadge{font-size:11px;font-weight:700;letter-spacing:.3px;padding:2px 7px;border-radius:999px;background:#475569;color:#fff}
 .offBadge[hidden]{display:none}
 header h1.tip{position:relative;cursor:default}
-header h1.tip::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:20;background:#1f2328;color:#fff;font-size:12px;font-weight:normal;white-space:nowrap;padding:4px 8px;border-radius:5px;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .12s}
+header h1.tip::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:30;background:#1f2328;color:#fff;font-size:12px;font-weight:normal;white-space:nowrap;padding:4px 8px;border-radius:5px;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .12s}
 header h1.tip:hover::after{opacity:1}
 header h1 small{font-size:12px;color:var(--sub);font-weight:normal}
 button{font:inherit;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
@@ -60,9 +60,9 @@ button.nudge{animation:nudge 1s ease-out infinite}
 button.danger{color:var(--danger)}
 button:disabled{opacity:.45;cursor:default}
 .spacer{flex:1}
-#status{padding:5px 12px;color:var(--sub);background:var(--panel);border-top:1px dashed #e3e6ea;border-bottom:1px solid #c9ced6;box-shadow:0 2px 4px rgba(15,23,42,.06);display:flex;justify-content:space-between;gap:12px;position:relative;z-index:1}   /* 헤더와 한 덩어리로, 아래 창들과는 분리 */
+#status{padding:5px 12px;color:var(--sub);background:var(--panel);border-top:1px dashed #e3e6ea;border-bottom:1px solid #c9ced6;box-shadow:0 2px 4px rgba(15,23,42,.06);display:flex;justify-content:space-between;gap:12px;position:relative;z-index:20}   /* 헤더와 한 덩어리로, 아래 창들과는 분리. z-index: 상태줄의 필터 팝업이 아래 창(표 머리 등)에 가려지지 않게 */
 #status .err{color:var(--danger)}
-#folderTag{flex:none;display:inline-flex;align-items:center;gap:4px;max-width:360px;padding:1px 10px;border:1px solid #b9c3d6;border-radius:12px;background:#eef1f7;color:#2b3a55;white-space:nowrap}
+#folderTag{flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;gap:4px;max-width:420px;margin-left:6px;padding:1px 10px;border:1px solid #b9c3d6;border-radius:12px;background:#eef1f7;color:#2b3a55;white-space:nowrap}
 #folderTag[hidden]{display:none}
 #folderTag b{overflow:hidden;text-overflow:ellipsis}
 #folderTag .n{color:var(--sub)}
@@ -107,10 +107,13 @@ section.activePane>.head{box-shadow:inset 0 -2px 0 var(--accent)}
 .listHead{position:relative;flex-wrap:wrap}
 .listTop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%}   /* 1행: 담당자 지정·해제 + 평가 대상 수, 2행: 검색·필터 */
 .tools{display:flex;gap:4px;flex-wrap:wrap}
-/* 필터 묶음 (맨 위 줄): 평가 리스트·순위표 공통 필터. 순위표 세로 공간을 쓰지 않으려고 맨 위 줄의 빈자리에 둔다 */
-.filterBar{position:relative;display:flex;gap:5px;align-items:center;margin-left:12px;padding:4px 5px 4px 10px;background:#64748b;border-radius:9px}
+/* 필터 묶음 (상태줄): 평가 리스트·순위표 공통 필터. 순위표 세로 공간을 쓰지 않고, 필터가 걸리는 두 창 바로 위에 두려고 상태줄에 둔다.
+   평가 리스트를 접어도 보인다. 글씨가 꺾이면 상태줄이 높아지므로 꺾지 않는다 (좁은 창에서는 대신 메시지가 잘림) */
+.filterBar{position:relative;flex:none;display:flex;gap:4px;align-items:center;padding:2px 4px 2px 9px;background:#64748b;border-radius:9px}
 .filterBar .fbLabel{display:flex;align-items:center;gap:4px;margin-right:3px;color:#fff;font-size:12px;font-weight:700;cursor:default}
 .filterBar #nameSearch:not(.on), .filterBar button{background:#fff;border-color:#fff}
+.filterBar button{white-space:nowrap}
+#saved{flex:none;white-space:nowrap}
 .listHead > .tools:has(> .missingTools[hidden]:only-child){display:none}   /* 필터를 맨 위로 옮긴 뒤 비는 둘째 줄을 접는다 */
 button.small{padding:2px 8px;font-size:12px}
 button.act{background:#e6f4ec;border-color:#3d9a6a;color:#136c45;font-weight:600}
@@ -194,6 +197,7 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .scorebox button{padding:2px 8px;font-weight:normal}
 .scorebox input{width:64px;text-align:center;font:inherit;font-weight:bold;border:1px solid var(--line);border-radius:6px;padding:3px 6px}
 /* 가감점: 점수 + 가감점 = 합계로 순위·등급 */
+.scoreGroup .step{font-size:11px;min-width:26px}
 .scoreGroup{display:inline-flex;align-items:center;gap:2px;flex:none;padding:2px;border:1px solid var(--line);border-radius:8px;background:#f1f3f5;margin:-3px 0}   /* 위아래로 살짝 겹쳐 카드 높이는 그대로 */
 .bonusBox{display:inline-flex;align-items:center;gap:4px;flex:none;margin-left:10px;font-size:12px;color:var(--sub)}
 .scorebox input.bonusInput{width:52px;font-weight:normal;font-size:12.5px;color:var(--text);background:#fff;border-color:var(--line)}   /* 가감점은 보조 칸: 기본 점수보다 눈에 덜 띄게 */
@@ -531,13 +535,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <button id="btnPick" class="primary">자료 폴더 지정</button>
   <button id="btnRecent" hidden>최근 폴더 다시 열기</button>
   <button id="btnRefresh" disabled>새로고침</button>
-  <span id="filterBar" class="filterBar" title="평가 리스트와 순위표에 함께 적용되는 필터"><span class="fbLabel"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 3h12l-4.5 5.5V13l-3 1.5V8.5z" fill="currentColor"/></svg>필터</span>
-    <input id="nameSearch" type="search" placeholder="🔍 이름 검색" disabled title="이름에 이 글자가 들어간 평가 대상만 표시 (Esc: 지우기)">
-    <button id="btnFilterAsg" class="small" disabled title="선택한 담당자가 지정된 평가 대상만 표시">담당자 필터 ▾</button>
-    <button id="btnFilter" class="small" disabled title="선택한 평가자가 점수·가감점·코멘트·태그·대표 썸네일을 입력한 평가 대상만 표시">평가자 필터 ▾</button>
-    <button id="btnFilterTag" class="small" disabled title="선택한 태그가 붙은 평가 대상만 표시">태그 필터 ▾</button>
-    <div id="filterPop" hidden></div>
-  </span>
+  <span id="folderTag" hidden></span>
   <span class="spacer"></span>
   <a id="btnManual" class="manualLink" href="PickBoard_manual.html" target="_blank" rel="noopener" title="도움말을 새 창에서 엽니다">📖 도움말</a>
   <input type="file" id="importFile" accept=".json,application/json" hidden>
@@ -545,7 +543,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <input type="file" id="critFile" accept=".json,application/json" hidden>
 </header>
 <div id="privWarn" hidden><span>⚠️ <b>시크릿(InPrivate) 창으로 보입니다.</b> 이 창을 닫으면 브라우저에 저장된 평가가 모두 사라집니다. 일반 창에서 PickBoard를 여세요. 계속 쓰려면 수시로 [평가 저장]으로 백업하세요.</span><button id="privClose" class="small" title="경고 닫기">닫기</button></div>
-<div id="status"><span class="statusLeft"><button id="btnToggleList" class="small on" title="평가 리스트 숨기기/보이기">◀ 평가 리스트</button><span id="folderTag" hidden></span><span id="msg">[자료 폴더 지정]을 눌러 평가 대상 폴더들이 들어 있는 루트 폴더를 선택하세요.</span></span><span id="saved"></span></div>
+<div id="status"><span class="statusLeft"><button id="btnToggleList" class="small on" title="평가 리스트 숨기기/보이기">◀ 평가 리스트</button><span id="filterBar" class="filterBar" title="평가 리스트와 순위표에 함께 적용되는 필터"><span class="fbLabel"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 3h12l-4.5 5.5V13l-3 1.5V8.5z" fill="currentColor"/></svg>필터</span><input id="nameSearch" type="search" placeholder="🔍 이름 검색" disabled title="이름에 이 글자가 들어간 평가 대상만 표시 (Esc: 지우기)"><button id="btnFilterAsg" class="small" disabled title="선택한 담당자가 지정된 평가 대상만 표시">담당자 필터 ▾</button><button id="btnFilter" class="small" disabled title="선택한 평가자가 점수·가감점·코멘트·태그·대표 썸네일을 입력한 평가 대상만 표시">평가자 필터 ▾</button><button id="btnFilterTag" class="small" disabled title="선택한 태그가 붙은 평가 대상만 표시">태그 필터 ▾</button><div id="filterPop" hidden></div></span><span id="msg">[자료 폴더 지정]을 눌러 평가 대상 폴더들이 들어 있는 루트 폴더를 선택하세요.</span></span><span id="saved"></span></div>
 <div id="loading" hidden><progress id="prog"></progress><span id="loadText"></span></div>
 <main id="main">
   <section id="paneList">
@@ -767,7 +765,7 @@ function updateFolderTag(count, scored) {
   t.replaceChildren("📁 ", el("b", { textContent: project.name }), el("span", { className: "n", textContent: ` · 평가 대상 ${count}개` }));
   t.title = `지금 작업 중인 자료 폴더: ${project.name}\n평가 대상 폴더 ${count}개 · 점수를 매긴 평가 대상 ${scored}개\n(브라우저는 폴더 이름만 알려 주므로 전체 경로는 표시할 수 없습니다)`;
 }
-function say(text, isError = false) { $("msg").textContent = text; $("msg").className = isError ? "err" : ""; }
+function say(text, isError = false) { $("msg").textContent = text; $("msg").title = text; $("msg").className = isError ? "err" : ""; }   // title: 좁은 창에서 메시지가 잘려도 마우스를 올리면 전체가 보이게
 const putOwn = (obj, key, value) => Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
 const fmt = v => String(Math.round(v * 100) / 100);
 
@@ -1573,10 +1571,12 @@ function scoreBox(name, keepInput) {
   const total = el("span", { className: "bonusTotal", title: "합계 (점수 + 가감점). 순위와 등급의 기준" });
   keepInput(input, bonusInput, total);
   return [
-    el("span", { className: "scoreGroup" },   // 기본 점수 묶음 (−5 · 점수 · +5)
-      el("button", { textContent: "−5", title: "5점 내리기", onclick: () => stepScore(name, -5) }),
+    /* 기본 점수 묶음 (▼ · 점수 · ▲): 5점씩 내리고 올리는 버튼. "−5/+5" 글자는 옆의 가감점 값과 비슷해 보여 헷갈리므로
+       방향 기호만 쓰고, 5점 단위라는 것은 툴팁으로 알린다 */
+    el("span", { className: "scoreGroup" },
+      el("button", { className: "step", textContent: "▼", title: "기본 점수를 5점 내립니다 (가감점은 바뀌지 않음)\n미평가는 50점에서 시작하고 0점 아래로 내려가지 않습니다", onclick: () => stepScore(name, -5) }),
       input,
-      el("button", { textContent: "+5", title: "5점 올리기", onclick: () => stepScore(name, +5) })),
+      el("button", { className: "step", textContent: "▲", title: "기본 점수를 5점 올립니다 (가감점은 바뀌지 않음)\n미평가는 50점에서 시작하고 100점을 넘지 않습니다", onclick: () => stepScore(name, +5) })),
     el("span", { className: "bonusBox" }, "가감", bonusInput)
   ];
 }
@@ -2819,7 +2819,7 @@ document.addEventListener("keydown", e => {
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
   if (!(IS_MAC ? e.altKey && !e.ctrlKey : e.ctrlKey && !e.altKey) || e.metaKey) return;
   const t = document.activeElement;   // 글 입력 중에는 단어 단위 커서 이동·선택으로 남겨 둔다
-  if (t && (t.matches("input, textarea, select, video, audio, [contenteditable]") || t.closest("dialog"))) return;
+  if (t && (arrowsTaken(t) || t.closest("dialog"))) return;
   if (!current) return;
   e.preventDefault();
   const left = e.key === "ArrowLeft";
@@ -2875,7 +2875,7 @@ document.addEventListener("keydown", e => {
   if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
   if (e.altKey || e.ctrlKey || e.metaKey || !project) return;
   const t = document.activeElement;
-  if (t && (t.matches("input, textarea, select, video, audio, [contenteditable]") || t.closest("dialog"))) return;
+  if (t && (arrowsTaken(t) || t.closest("dialog"))) return;
   if (!$("filterPop").hidden) return;
   const { ranked, unscored } = ranking();
   const order = activePane === "list" ? visibleNames
@@ -2900,8 +2900,8 @@ document.addEventListener("keydown", e => {   // Ctrl+Z: 되돌리기 (글 입�
 document.addEventListener("keydown", e => {
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
   if (e.altKey || e.ctrlKey || e.metaKey) return;
-  const t = document.activeElement;   // 입력 중이거나 영상·창이 포커스를 가진 경우에는 동작하지 않음
-  if (t && (t.matches("input, textarea, select, video, audio, [contenteditable]") || t.closest("dialog"))) return;
+  const t = document.activeElement;   // 글 입력 중·확대 막대·영상이 포커스를 가진 경우, 창이 떠 있는 경우에는 동작하지 않음
+  if (t && (arrowsTaken(t) || t.closest("dialog"))) return;
   if (!current) return;
   e.preventDefault();
   if (e.shiftKey) jumpMedia(e.key === "ArrowLeft" ? "first" : "last");   // Shift+← 첫 미디어, Shift+→ 마지막 미디어
@@ -3854,11 +3854,14 @@ $("fileMenu").addEventListener("click", e => { if (e.target.closest("button:not(
 document.addEventListener("click", e => { if (!$("fileMenu").hidden && !e.target.closest(".fileMenuWrap")) setFileMenu(false); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("fileMenu").hidden) { setFileMenu(false); $("btnFile").focus(); } });
 /* 스페이스바 = 상세 보기의 동영상·음성 재생/일시정지.
-   브라우저 기본 동작은 막는다: 방금 클릭한 버튼(−5/+5, 파일 순서 ▶, 썸네일 등)이 스페이스바로 다시 눌려 점수·순서가 바뀌거나,
+   브라우저 기본 동작은 막는다: 방금 클릭한 버튼(점수 ▼▲, 파일 순서 ▶, 썸네일 등)이 스페이스바로 다시 눌려 점수·순서가 바뀌거나,
    목록이 스크롤되거나, 필터 체크박스가 바뀌는 일이 없도록. 그래서 동영상이 아닐 때는 아무 일도 하지 않는다.
    - 글 입력 칸에서는 공백 입력 그대로 (Esc로 빠져나온 뒤 쓰면 된다)
    - 영상·음성 화면을 직접 클릭해 포커스가 그쪽에 있으면 브라우저 기본 재생 기능에 맡긴다 (두 번 토글되지 않게)
    - 대화창·파일 메뉴가 열려 있으면 건드리지 않는다 */
+/* 화살표 단축키를 막아야 하는 포커스: 글 입력 칸(커서 이동), 확대 막대(값 조절), 영상·음성(탐색).
+   체크박스·버튼은 화살표를 쓰지 않으므로 막지 않는다 (평가/미평가·필터 체크를 누른 뒤에도 바로 화살표 단축키가 되게) */
+const arrowsTaken = t => isTextEntry(t) || t.matches('input[type="range"], video, audio');
 const isTextEntry = t => t.matches("textarea, select, [contenteditable]") ||
   (t.tagName === "INPUT" && !/^(checkbox|radio|button|submit|reset|range|color|file)$/.test(t.type));
 document.addEventListener("keydown", e => {
@@ -3868,7 +3871,7 @@ document.addEventListener("keydown", e => {
   if (!$("fileMenu").hidden) return;
   e.preventDefault();
   if (e.repeat) return;   // 누르고 있어도 한 번만
-  const m = $("preview").querySelector("video, audio");
+  const m = galleryOn ? null : $("preview").querySelector(":scope > video, :scope > audio");   // 모아보기 타일의 영상은 제외
   if (m && !m.dataset.failed) { if (m.paused) m.play().catch(() => {}); else m.pause(); }
 });
 /* Esc로 글 입력 상태에서 빠져나오기: 입력 칸(코멘트, 파일 설명, 점수, 태그 입력 등)에 커서가 있으면 단축키가 막히므로
