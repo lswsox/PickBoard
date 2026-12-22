@@ -234,6 +234,17 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .coverDot{position:absolute;right:3px;top:3px;z-index:1;width:9px;height:9px;border-radius:50%;background:#ffd43b;box-shadow:0 0 0 1.5px #4d3b00,0 0 0 3px rgba(255,255,255,.8);pointer-events:none}
 .gTile .coverDot{right:7px;top:7px;width:13px;height:13px}
 .gTile .aiBadge{left:6px;top:6px;font-size:12px;line-height:18px;padding:0 6px}
+.capBadge{position:absolute;left:2px;bottom:2px;z-index:1;padding:0 4px;border-radius:4px;background:#0369a1;color:#fff;font:700 10px/15px system-ui,sans-serif;box-shadow:0 0 0 1px rgba(255,255,255,.7);pointer-events:none}   /* AI(왼쪽 위)·대표 점(오른쪽 위)과 겹치지 않게 왼쪽 아래 */
+.gTile .capBadge{left:6px;bottom:6px;font-size:12px;line-height:18px;padding:0 6px}
+#files button.isCap::before{content:"캡처";display:inline-block;margin-right:4px;padding:0 3px;border-radius:3px;background:#0369a1;color:#fff;font-size:10px;font-weight:700;line-height:14px}
+.capDel{position:absolute;right:2px;bottom:2px;z-index:2;width:17px;height:17px;border-radius:50%;background:rgba(17,24,39,.78);color:#fff;font:700 10px/17px system-ui,sans-serif;text-align:center;display:none;cursor:pointer;box-shadow:0 0 0 1px rgba(255,255,255,.7)}
+.card[aria-current="true"] .thumb:hover .capDel{display:block}   /* 선택한 카드에서 마우스를 올렸을 때만 */
+.capDel:hover{background:#dc2626}
+.capAdd{position:absolute;right:-4px;bottom:-11px;z-index:3;display:flex;align-items:center;gap:3px;height:26px;padding:0 10px 0 8px;border:0;border-radius:13px;background:#0369a1;color:#fff;font-size:12px;cursor:pointer;box-shadow:0 3px 8px rgba(3,105,161,.4),0 0 0 2px #fff;animation:capPop .18s ease-out}
+.capAdd:hover{background:#075985}
+.capAdd.drop{background:#fff;color:#0369a1;box-shadow:0 0 0 2px #0369a1,0 3px 8px rgba(3,105,161,.35)}   /* 파일을 끌고 있을 때: 놓을 곳 */
+.capAdd.drop.over{background:#0369a1;color:#fff;transform:scale(1.08)}
+@keyframes capPop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 .thumb .play{position:absolute;right:3px;bottom:1px;color:#fff;text-shadow:0 0 3px #000;font-size:12px}
 .thumb.none{visibility:hidden}
 .card .thumb.lastViewed{outline:2px dashed #ff9f1a;outline-offset:1px}   /* 선택이 풀린 카드에서 마지막으로 본 썸네일 */
@@ -1029,7 +1040,7 @@ function setBusy(busy) {
   if (!busy) $("loading").hidden = true;
 }
 async function scan() {
-  lastPaint = 0; scanFailed = []; readFailed.clear();
+  lastPaint = 0; scanFailed = []; readFailed.clear(); capFiles.clear(); capChecked.clear();
   showProgress(0, 0, "폴더 목록을 읽는 중…");
   const dirs = [];
   /* 평가 대상 이름은 완성형(NFC)으로 맞춘다: Mac에서 만든 한글 폴더명(NFD)도 같은 이름으로 본다 */
@@ -1057,6 +1068,7 @@ async function scan() {
   folders = next; dirHandles = nextDirs;
   resetThumbs();
   setTimeout(queueAiScan, 1500);   // 썸네일을 먼저 만들고 나서 나머지 이미지를 확인
+  setTimeout(detectAllCaptures, 0);   // 캡처 표식 확인 (PNG 파일의 앞부분만 읽음)
 }
 /* 평가 대상 하나만 다시 읽기: 카드를 선택할 때, PickBoard 창으로 돌아올 때(선택된 평가 대상).
    PPTX를 PDF로 바꿔 저장한 뒤 돌아오면 전체 새로고침 없이 바로 목록에 보인다. 새 평가 대상 폴더는 전체 새로고침에서만 찾는다 */
@@ -1090,6 +1102,7 @@ async function rescanOne(name) {
     if (!added && !removed) return;
     folders.set(name, files);
     queueAiScan();
+    await detectCaptures(name);
     rebuildCard(name);
     if (current === name) {
       updateMediaNav();
@@ -1256,6 +1269,7 @@ function textThumb(path) {
 function fileButton(f) {
   const b = el("button", { textContent: f.path, onclick: () => showFile(f) });
   b.dataset.key = f.key;
+  if (capFiles.has(f.key)) b.classList.add("isCap");
   if (!canPreview(f.path) || noPreviewSet.has(f.key)) { b.classList.add("noPreview"); b.title = NO_PREVIEW_TIP; }   // 빨간 바탕
   if (readFailed.has(f.key)) { b.classList.add("readFail"); b.title = readFailTitle(f.key); }
   markDesc(b, f);
@@ -1265,6 +1279,14 @@ function fileButton(f) {
 const aiFiles = new Set();   // AI 생성 정보가 있는 파일 (item.key)
 const AI_TIP = "AI 생성 정보 있음 — 파일 안에 적힌 값이라 쉽게 지우거나 고칠 수 있으니 참고로만 보세요 (ⓘ 속성에서 내용 확인)";
 const aiBadge = () => el("span", { className: "aiBadge", textContent: "AI" });
+/* 캡처 딱지: 평가자가 넣은 캡처를 제출물과 구분해 보여 준다 (캡처인지는 capFiles: _캡처 폴더 + PNG 표식, 아래 캡처 부분 참고) */
+const CAPTURE_DIR = "_캡처";   // 새 캡처를 저장하는 폴더 (캡처 여부는 폴더가 아니라 PNG 표식으로 판단)
+const capFiles = new Set();        // 캡처로 확인된 파일 (item.key)
+const capChecked = new Set();      // 표식을 이미 확인한 파일 (item.key)
+const capCandidate = path => EXT(path) === "png";   // 표식을 확인할 파일: 모든 PNG (캡처를 다른 폴더로 옮겨도 캡처로 본다)
+const capDelBtn = (name, item) => el("span", { className: "capDel", role: "button", textContent: "✕", title: "이 캡처 지우기 — 휴지통을 거치지 않고 바로 지워집니다",
+  onclick: e => { e.stopPropagation(); deleteCapture(name, item); } });
+const capBadge = () => el("span", { className: "capBadge", textContent: "캡처" });
 /* C2PA 콘텐츠 자격 증명: 파일 안의 C2PA 칸(PNG caBX, JPEG APP11, WebP C2PA)에서 사람이 읽을 글만 뽑는다.
    서명이 진짜인지(암호 검증)는 확인하지 않는다 — 파일에 이렇게 적혀 있다는 참고 정보 */
 function cborText(u8, i) {   // u8[i]가 CBOR 글자열 머리이면 [글, 다음 위치]
@@ -1513,6 +1535,7 @@ function buildThumbs(name) {
     if (VIDEO.has(EXT(item.path))) t.append(el("span", { className: "play", textContent: "▶" }));
     if (covers.includes(item.path)) { t.title = "대표 썸네일 · " + item.path; t.append(coverDot()); }
     if (aiFiles.has(item.key)) { t.append(aiBadge()); t.title += "\n" + AI_TIP; }
+    if (capFiles.has(item.key)) t.append(capBadge(), capDelBtn(name, item));
     t.dataset.key = item.key;
     return t;
   }));
@@ -2444,6 +2467,7 @@ let currentFileKey = null;
 /* 평가 카드에서 지금 상세 보기에 열린 썸네일에 테두리 */
 function markViewing(card, name) {   // 선택한 카드: 지금 보는 썸네일(굵은 주황) · 다른 카드: 마지막으로 본 썸네일(얇은 테두리)
   slideThumbs(card, name);
+  if (name === current) placeCapButton();   // 썸네일 줄을 다시 만들면 [＋ 캡처] 버튼도 다시 붙인다
   const last = Object.hasOwn(lastViewed, name) ? name + "/" + lastViewed[name] : null;
   for (const t of card.querySelectorAll(".thumb[data-key]")) {
     t.classList.toggle("viewing", name === current && t.dataset.key === currentFileKey);
@@ -2974,7 +2998,7 @@ async function renderGallery() {
   const n = items.length, grid = el("div", { className: "gallery" });
   grid.dataset.n = n;
   layoutGallery(grid);
-  if (!picked.length) grid.append(el("div", { className: "galleryNote", textContent: `대표 썸네일 없음 · 카드에 보이는 처음 ${n}개` }));
+  if (!picked.length) grid.append(el("div", { className: "galleryNote", textContent: `대표 썸네일 없음 · 파일 순서의 처음 ${n}개` }));
   box.replaceChildren(grid);
   $("mediaRes").textContent = "";
   updateDescBox(null);   // 모아보기에서는 설명이 타일마다 보인다
@@ -2984,6 +3008,7 @@ async function renderGallery() {
     grid.append(tile);
     if (d) tile.append(el("div", { className: "gDesc", textContent: d }));
     if (covers.includes(item.path)) tile.append(coverDot());
+    if (capFiles.has(item.key)) tile.append(capBadge());
     const type = MIME[EXT(item.path)] || "";
     if (!visual(item)) {
       tile.prepend(textThumb(item.path));
@@ -3232,6 +3257,7 @@ function select(name, item, keepSelection) {
   updateSelectionUI();
   if (changed) {
     rescanOne(name);   // 이 평가 대상 폴더만 다시 읽어 바뀐 파일이 있으면 반영 (비동기)
+    checkClipboard();   // 클립보드에 새 이미지가 있으면 이 카드에 [＋ 캡처] 버튼
     renderDetail();
     const files = detailFiles();
     $("files").replaceChildren(...files.map(fileButton));
@@ -3879,6 +3905,210 @@ document.addEventListener("keydown", e => {
   const m = galleryOn ? null : $("preview").querySelector(":scope > video, :scope > audio");   // 모아보기 타일의 영상은 제외
   if (m && !m.dataset.failed) { if (m.paused) m.play().catch(() => {}); else m.pause(); }
 });
+/* ---------- 캡처 (평가자가 넣는 참고 이미지) ----------
+   취지: 언리얼 프로젝트처럼 PickBoard에서 미리 볼 수 없는 제출물을 검토하다 '평가에 참고할 장면'을 캡처해 두면,
+   보통 파일처럼 카드 썸네일·크게 보기·대표 썸네일·파일 설명을 그대로 쓸 수 있다 (평가 데이터에는 이미지를 넣지 않음).
+   넣는 길: ① Ctrl+V  ② 클립보드에 이미지가 있을 때 선택한 카드에 나타나는 [＋ 캡처] 버튼  ③ 그 버튼에 이미지 파일을 끌어다 놓기.
+   저장: 선택한 평가 대상 폴더의 _캡처 폴더에 '캡처_날짜_시각.png'. 항상 새 이름으로 만들고 기존 파일은 덮어쓰지 않는다.
+   구분: 폴더 이름만으로는 평가 대상이 우연히 만든 _캡처 폴더와 헷갈리므로, 저장할 때 PNG 안에 PickBoard 표식(tEXt)을 넣고
+         표식이 있는 PNG만 캡처로 본다 (어느 폴더에 있든: 평가자가 캡처를 다른 폴더로 옮겨도 캡처로 남는다).
+         캡처 딱지와 삭제 버튼은 이 파일에만 붙는다 (표식 없는 제출물은 지울 수 없음).
+   안전: 자료 폴더는 평소 읽기 전용. 쓰기 권한은 캡처를 넣거나 지울 때 그 평가 대상 폴더 하나에만 묻는다.
+   글 입력 칸에서는 보통의 글자 붙여넣기 그대로 */
+const CAPTURE_KEY = "PickBoard";   // PNG tEXt 키워드
+let captureQueue = Promise.resolve(), clipHasImage = false, lastClipSig = null, dragFiles = false;
+const queueCapture = (blob, name, source) => { captureQueue = captureQueue.then(() => pasteCapture(blob, name, source)); };   // 연달아 넣어도 하나씩 저장 (같은 이름을 동시에 고르지 않게)
+
+/* PNG 표식 넣기·읽기 */
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = bytes => { let c = 0xffffffff; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+async function addCaptureMark(png, who) {   // IHDR 바로 뒤에 tEXt 조각을 넣는다 (글자는 ASCII만: 이름은 % 인코딩)
+  const b = new Uint8Array(await png.arrayBuffer());
+  const ihdrEnd = 8 + 12 + new DataView(b.buffer).getUint32(8);
+  const text = `${CAPTURE_KEY}\0capture;by=${encodeURIComponent(who)};at=${new Date().toISOString()}`;
+  const body = new Uint8Array(4 + text.length); body.set([116, 69, 88, 116]); for (let i = 0; i < text.length; i++) body[4 + i] = text.charCodeAt(i);   // "tEXt" + 내용
+  const chunk = new Uint8Array(12 + text.length), dv = new DataView(chunk.buffer);
+  dv.setUint32(0, text.length); chunk.set(body, 4); dv.setUint32(8 + text.length, crc32(body));
+  return new Blob([b.slice(0, ihdrEnd), chunk, b.slice(ihdrEnd)], { type: "image/png" });
+}
+async function hasCaptureMark(file) {   // 표식은 파일 앞부분(IDAT 앞)에 있다 (앞 8KB만 읽으므로 PNG가 많아도 부담이 적다)
+  const b = new Uint8Array(await file.slice(0, 8192).arrayBuffer()), dv = new DataView(b.buffer);
+  if (b.length < 8 || b[1] !== 80 || b[2] !== 78 || b[3] !== 71) return false;
+  for (let pos = 8; pos + 8 <= b.length;) {
+    const len = dv.getUint32(pos), type = String.fromCharCode(...b.slice(pos + 4, pos + 8));
+    if (type === "IDAT" || type === "IEND") return false;
+    if (type === "tEXt" && pos + 8 + len <= b.length) {
+      const t = String.fromCharCode(...b.slice(pos + 8, pos + 8 + len));
+      if (t.startsWith(CAPTURE_KEY + "\0capture;")) return true;
+    }
+    pos += 12 + len;
+  }
+  return false;
+}
+async function detectCaptures(name) {   // 평가 대상 하나의 _캡처 PNG에서 표식 확인. 바뀐 게 있으면 true
+  let changed = false;
+  for (const f of folders.get(name) || []) {
+    if (!capCandidate(f.path) || capChecked.has(f.key)) continue;
+    capChecked.add(f.key);
+    try { if (await hasCaptureMark(await f.handle.getFile())) { capFiles.add(f.key); changed = true; } } catch {}
+  }
+  return changed;
+}
+async function detectAllCaptures() {
+  const proj = project;
+  for (const name of [...folders.keys()]) {
+    if (project !== proj) return;
+    if (await detectCaptures(name)) markCaptures(name);
+  }
+}
+function markCaptures(name) {   // 이미 그려진 카드·파일 목록에 캡처 딱지를 붙인다 (표식 확인이 그리기보다 늦게 끝나는 경우)
+  const box = cards.get(name)?.querySelector(".thumbs");
+  if (box) for (const t of box.children) {
+    const item = box._items?.find(i => i.key === t.dataset.key);
+    if (item && capFiles.has(item.key) && !t.querySelector(".capBadge")) t.append(capBadge(), capDelBtn(name, item));
+  }
+  if (name === current) for (const btn of $("files").children) btn.classList.toggle("isCap", capFiles.has(btn.dataset.key));
+}
+
+/* 넣기 */
+document.addEventListener("paste", e => {
+  const t = document.activeElement;
+  if (t && (isTextEntry(t) || t.closest("dialog"))) return;
+  const item = [...(e.clipboardData?.items || [])].find(i => i.kind === "file" && i.type.startsWith("image/"));
+  if (!item) { if (current) say("클립보드에 이미지가 없습니다. 화면을 캡처한 뒤 붙여넣으세요."); return; }
+  e.preventDefault();
+  queueCapture(item.getAsFile(), current, "paste");
+});
+async function pasteCapture(blob, name, source) {   // name: 넣는 순간 선택돼 있던 평가 대상 · source: paste | clip | drop
+  if (!project || !name) return say("캡처를 넣을 평가 카드를 먼저 선택하세요.");
+  const who = requireEvaluator();
+  if (!who) return;
+  const dir = dirHandles.get(name);
+  if (!dir) return say("자료 폴더에 이 평가 대상 폴더가 없어 캡처를 저장할 수 없습니다.", true);
+  try {
+    if (await dir.queryPermission({ mode: "readwrite" }) !== "granted" && await dir.requestPermission({ mode: "readwrite" }) !== "granted")
+      return say("폴더 쓰기를 허락하지 않아 캡처를 저장하지 않았습니다.", true);
+    const sig = source === "drop" ? null : await clipSig(blob);
+    const png = await addCaptureMark(blob.type === "image/png" ? blob : await toPng(blob), who);
+    const capDir = await dir.getDirectoryHandle(CAPTURE_DIR, { create: true });
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    const base = `캡처_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+    let fname = base + ".png";
+    for (let n = 2; await capDir.getFileHandle(fname).then(() => true, () => false); n++) fname = `${base}_${n}.png`;   // 같은 이름이 있으면 번호를 붙인다 (덮어쓰지 않음)
+    const w = await (await capDir.getFileHandle(fname, { create: true })).createWritable();
+    await w.write(png); await w.close();
+    const path = CAPTURE_DIR + "/" + fname;
+    capFiles.add(name + "/" + path); capChecked.add(name + "/" + path);
+    if (sig) { lastClipSig = sig; clipHasImage = false; }   // 방금 넣은 클립보드 이미지로는 [＋ 캡처]를 다시 띄우지 않는다
+    for (let i = 0; i < 30 && rescanBusy; i++) await new Promise(r => setTimeout(r, 100));   // 다른 다시 읽기가 끝나기를 잠깐 기다린다
+    await rescanOne(name);
+    const f = current === name && detailFiles().find(x => x.path === path);
+    if (f) showFile(f);
+    placeCapButton();
+    say(`${name}: 캡처를 '${path}'로 저장했습니다.` + (source === "paste" ? await askClipboardRead() : ""));
+  } catch (err) { say("캡처를 저장하지 못했습니다: " + readFailWhy(err), true); }
+}
+async function toPng(blob) {   // PNG가 아닌 이미지는 PNG로 바꿔 저장
+  const bmp = await createImageBitmap(blob), c = document.createElement("canvas");
+  c.width = bmp.width; c.height = bmp.height; c.getContext("2d").drawImage(bmp, 0, 0);
+  return await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("PNG 변환 실패")), "image/png"));
+}
+
+/* 지우기: 캡처로 확인된 파일(표식 있는 PNG)만. 브라우저로 지운 파일은 휴지통을 거치지 않는다 */
+async function deleteCapture(name, item) {
+  if (!requireEvaluator()) return;
+  if (!capFiles.has(item.key) || !capCandidate(item.path)) return;
+  const dir = dirHandles.get(name);
+  if (!dir) return;
+  try {   // 권한을 먼저 묻는다 (확인 창을 오래 띄워 두면 클릭으로 받은 허락이 만료될 수 있어서)
+    if (await dir.queryPermission({ mode: "readwrite" }) !== "granted" && await dir.requestPermission({ mode: "readwrite" }) !== "granted")
+      return say("폴더 쓰기를 허락하지 않아 캡처를 지우지 않았습니다.", true);
+    if (!confirm(`캡처 지우기\n\n${name} / ${item.path}\n\n휴지통으로 가지 않고 바로 영구 삭제됩니다. 되돌릴 수 없습니다.\n계속할까요?`)) return;
+    const parts = item.path.split("/"), fname = parts.pop();
+    let parent = dir;
+    for (const part of parts) parent = await parent.getDirectoryHandle(part);   // 하위 폴더 안에 있어도 그 폴더에서 지운다
+    await parent.removeEntry(fname);
+    capFiles.delete(item.key); capChecked.delete(item.key);
+    const rec = record(name), who = $("evaluator").value.trim(), now = Date.now();   // 이 캡처에 붙은 대표 썸네일·파일 설명·파일 순서 정리
+    if (rec?.cover?.includes(item.path)) { rec.cover = rec.cover.filter(x => x !== item.path); rec.coverBy = who; rec.coverAt = now; }
+    if (rec?.desc?.some(([x]) => x === item.path)) { rec.desc = rec.desc.filter(([x]) => x !== item.path); rec.descBy = who; rec.descAt = now; }
+    if (rec?.order?.includes(item.path)) { rec.order = rec.order.filter(x => x !== item.path); rec.orderBy = who; rec.orderAt = now; }
+    save();
+    for (let i = 0; i < 30 && rescanBusy; i++) await new Promise(r => setTimeout(r, 100));
+    await rescanOne(name);
+    say(`${name}: 캡처 '${item.path}'를 지웠습니다.`);
+  } catch (err) { say("캡처를 지우지 못했습니다: " + readFailWhy(err), true); }
+}
+
+/* [＋ 캡처] 버튼: 선택한 카드의 마지막 썸네일 오른쪽 아래에 걸쳐 보인다.
+   클립보드에 새 이미지가 있을 때(클립보드 읽기 권한이 있을 때만 확인 가능), 또는 파일을 끌고 있을 때만 나타난다 */
+const capAdd = document.createElement("button");
+capAdd.type = "button"; capAdd.className = "capAdd";
+capAdd.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><b>캡처</b>';
+capAdd.title = "클립보드의 이미지를 이 평가 대상의 _캡처 폴더에 저장합니다 (Ctrl+V)\n이미지 파일을 여기로 끌어다 놓아도 됩니다";
+capAdd.onclick = async e => {
+  e.stopPropagation();
+  const name = current;
+  try {
+    for (const it of await navigator.clipboard.read()) {
+      const type = it.types.find(t => t.startsWith("image/"));
+      if (type) return queueCapture(await it.getType(type), name, "clip");
+    }
+    clipHasImage = false; placeCapButton(); say("클립보드에 이미지가 없습니다.");
+  } catch (err) { say("클립보드를 읽지 못했습니다: " + readFailWhy(err), true); }
+};
+capAdd.addEventListener("dragover", e => { if (e.dataTransfer?.types.includes("Files")) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "copy"; capAdd.classList.add("over"); } });
+capAdd.addEventListener("dragleave", () => capAdd.classList.remove("over"));
+capAdd.addEventListener("drop", e => {
+  e.preventDefault(); e.stopPropagation(); capAdd.classList.remove("over");
+  dragFiles = false;
+  const files = [...(e.dataTransfer?.files || [])], images = files.filter(f => f.type.startsWith("image/")), name = current;
+  for (const f of images) queueCapture(f, name, "drop");
+  const skip = files.length - images.length;   // 저장 안내가 끝난 뒤에 알린다 (먼저 띄우면 저장 안내에 덮임)
+  if (skip) captureQueue = captureQueue.then(() => say(`이미지가 아닌 파일 ${skip}개는 넣지 않았습니다. 캡처로는 이미지만 넣을 수 있습니다.`, true));
+  placeCapButton();
+});
+function placeCapButton() {
+  const box = current && cards.get(current)?.querySelector(".thumbs");
+  const show = !!(box && project && dirHandles.has(current) && $("evaluator").value.trim() && (clipHasImage || dragFiles));
+  if (show) { if (capAdd.parentElement !== box) box.append(capAdd); capAdd.classList.toggle("drop", dragFiles); }
+  else capAdd.remove();
+}
+/* 파일 끌기: 끌고 있는 동안 버튼을 보이고, 버튼 밖에 놓으면 브라우저가 파일을 새 탭으로 여는 일을 막는다 */
+const hasFiles = e => e.dataTransfer?.types.includes("Files");
+document.addEventListener("dragenter", e => { if (hasFiles(e) && !dragFiles) { dragFiles = true; placeCapButton(); } });
+document.addEventListener("dragover", e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "none"; } });
+document.addEventListener("dragleave", e => { if (hasFiles(e) && !e.relatedTarget) { dragFiles = false; placeCapButton(); } });   // 창 밖으로 나감
+document.addEventListener("drop", e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragFiles = false; placeCapButton();
+  if (current && dirHandles.has(current)) say("캡처로 넣으려면 선택한 카드의 [＋ 캡처] 버튼 위에 놓으세요.");
+});
+/* 클립보드 확인: PickBoard로 돌아올 때·카드를 고를 때. 권한이 있을 때만 (종류만 보고, 같은 이미지는 다시 띄우지 않음) */
+async function clipSig(blob) {
+  const head = new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
+  let h = 0; for (let i = 0; i < head.length; i += 7) h = (h * 31 + head[i]) >>> 0;
+  return blob.size + ":" + h;
+}
+async function checkClipboard() {
+  let has = false;
+  try {
+    if (project && current && document.hasFocus() && (await navigator.permissions.query({ name: "clipboard-read" })).state === "granted")
+      for (const it of await navigator.clipboard.read()) {
+        const type = it.types.find(t => t.startsWith("image/"));
+        if (type) { has = (await clipSig(await it.getType(type))) !== lastClipSig; break; }
+      }
+  } catch {}
+  if (has !== clipHasImage) { clipHasImage = has; placeCapButton(); }
+}
+async function askClipboardRead() {   // 처음 Ctrl+V로 캡처를 넣었을 때 한 번: 클립보드 읽기 권한을 물어 [＋ 캡처] 버튼을 쓸 수 있게
+  try {
+    if ((await navigator.permissions.query({ name: "clipboard-read" })).state !== "prompt") return "";
+    navigator.clipboard.read().catch(() => {});
+    return " 클립보드 읽기를 허용하면, 캡처가 있을 때 카드에 [＋ 캡처] 버튼이 나타납니다.";
+  } catch { return ""; }
+}
+window.addEventListener("focus", () => setTimeout(checkClipboard, 150));
 /* Esc로 글 입력 상태에서 빠져나오기: 입력 칸(코멘트, 파일 설명, 점수, 태그 입력 등)에 커서가 있으면 단축키가 막히므로
    Esc를 누르면 그 칸의 포커스를 풀어 바로 단축키를 쓸 수 있게 한다. 입력한 내용은 그대로 둔다 (지우지 않음).
    - 다른 Esc 동작이 먼저 처리한 경우(이름 검색 지우기, 기준 문구 입력 취소 등: preventDefault)는 건드리지 않는다.
