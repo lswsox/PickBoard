@@ -243,7 +243,11 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .capAdd{position:absolute;right:-4px;bottom:-11px;z-index:3;display:flex;align-items:center;gap:3px;height:26px;padding:0 10px 0 8px;border:0;border-radius:13px;background:#0369a1;color:#fff;font-size:12px;cursor:pointer;box-shadow:0 3px 8px rgba(3,105,161,.4),0 0 0 2px #fff;animation:capPop .18s ease-out}
 .capAdd:hover{background:#075985}
 @keyframes capPop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
-.card.fileOver{outline:3px dashed #0369a1;outline-offset:2px}   /* 이미지 파일을 끌고 있을 때: 놓을 카드 */
+.card.fileOver{outline:3px dashed #0369a1;outline-offset:2px}
+.thumb.dropAfter{box-shadow:inset -5px 0 0 #0369a1}   /* 썸네일 끌어 순서 바꾸기: 이 뒤에 들어감 */
+.thumb.thumbDragging{opacity:.35}
+.thumbGhost{position:fixed;z-index:200;pointer-events:none;opacity:.9;transform:rotate(-4deg) scale(.95);box-shadow:0 8px 20px rgba(0,0,0,.35);border-radius:4px;overflow:hidden}
+.card .thumb img{-webkit-user-drag:none;user-select:none}   /* 브라우저의 이미지 끌기 대신 순서 바꾸기 끌기 */   /* 이미지 파일을 끌고 있을 때: 놓을 카드 */
 .thumb.dropBefore{box-shadow:inset 5px 0 0 #0369a1}             /* 썸네일 위: 이 앞자리에 들어감 */
 .thumb .play{position:absolute;right:3px;bottom:1px;color:#fff;text-shadow:0 0 3px #000;font-size:12px}
 .thumb.none{visibility:hidden}
@@ -1952,10 +1956,8 @@ $("boardScroll").addEventListener("dragover", e => {
   if (e.clientY < rect.top + 40) sc.scrollTop -= 14;
   else if (e.clientY > rect.bottom - 40) sc.scrollTop += 14;
 });
-/* 탐색기에서 파일을 실수로 끌어다 놓아도 페이지가 그 파일로 바뀌지 않게 */
-for (const ev of ["dragover", "drop"]) window.addEventListener(ev, e => {
-  if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect = "none"; }
-});
+/* 탐색기에서 끌어온 파일 처리(페이지가 그 파일로 바뀌지 않게 막기 포함)는 아래 '파일 끌어다 놓기'에서 한다.
+   (예전에는 여기서 창 전체의 놓기를 막았는데, 평가 카드에 놓는 것까지 막혀 캡처 끌어다 놓기가 안 됐다) */
 $("boardScroll").addEventListener("dragleave", e => {
   if (!$("boardScroll").contains(e.relatedTarget)) $("dropLine").style.display = "none";
 });
@@ -2839,6 +2841,73 @@ function moveFile(where) {
   save();
   say(`${current}: '${p}'을(를) ${j + 1}번째로 옮겼습니다.` + (j < COVER_MAX ? " (순위표 카드 썸네일에 보임)" : ""));
 }
+/* 카드 썸네일을 마우스로 끌어 파일 순서 바꾸기: 썸네일을 누른 채 5px 넘게 움직이면 끌기 시작.
+   놓은 썸네일의 왼쪽 절반이면 그 앞, 오른쪽 절반이면 그 뒤로 옮긴다 (같은 카드의 보이는 썸네일 사이에서).
+   브라우저의 끌어다 놓기(HTML 드래그)가 아니라 포인터 이벤트로 처리해, 파일 끌어다 놓기·순위 드래그와 섞이지 않게 한다 */
+let thumbDrag = null;   // { name, key, x, y, src, ghost, target, after, moved }
+document.addEventListener("pointerdown", e => {
+  if (e.button !== 0 || e.pointerType === "touch") return;
+  const src = e.target.closest?.(".card .thumbs > .thumb[data-key]");
+  if (!src || e.target.closest(".capDel")) return;
+  thumbDrag = { name: src.closest(".card").dataset.name, key: src.dataset.key, x: e.clientX, y: e.clientY, src, ghost: null, target: null, after: false, moved: false };
+});
+document.addEventListener("pointermove", e => {
+  const d = thumbDrag;
+  if (!d) return;
+  if (!d.moved) {
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return;
+    d.moved = true;
+    const r = d.src.getBoundingClientRect();
+    d.ghost = d.src.cloneNode(true);
+    d.ghost.classList.add("thumbGhost");
+    Object.assign(d.ghost.style, { width: r.width + "px", height: r.height + "px" });
+    d.ghost.querySelectorAll(".capDel").forEach(x => x.remove());
+    document.body.append(d.ghost);
+    d.src.classList.add("thumbDragging");
+    try { d.src.setPointerCapture(e.pointerId); } catch {}   // 창 밖에서 놓아도 끝을 알 수 있게
+  }
+  d.ghost.style.left = e.clientX - d.ghost.offsetWidth / 2 + "px";
+  d.ghost.style.top = e.clientY - d.ghost.offsetHeight / 2 + "px";
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".thumb[data-key]");
+  const ok = over && over.parentElement === d.src.parentElement && over !== d.src;
+  const after = ok && e.clientX > over.getBoundingClientRect().left + over.offsetWidth / 2;
+  if (d.target !== (ok ? over : null) || d.after !== after) {
+    d.target?.classList.remove("dropBefore", "dropAfter");
+    d.target = ok ? over : null; d.after = after;
+    d.target?.classList.add(after ? "dropAfter" : "dropBefore");
+  }
+});
+const endThumbDrag = () => {
+  const d = thumbDrag;
+  thumbDrag = null;
+  if (!d?.moved) return null;
+  d.ghost?.remove(); d.src.classList.remove("thumbDragging"); d.target?.classList.remove("dropBefore", "dropAfter");
+  const block = ev => { ev.stopPropagation(); ev.preventDefault(); };   // 끌기 끝의 클릭은 썸네일 열기로 치지 않음
+  window.addEventListener("click", block, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("click", block, true), 0);   // 클릭이 오지 않은 경우 다음 클릭을 막지 않게
+  return d;
+};
+document.addEventListener("pointercancel", endThumbDrag);
+document.addEventListener("pointerup", () => {
+  const d = endThumbDrag();
+  if (!d?.target) return;
+  const who = requireEvaluator();
+  if (!who) return;
+  const files = orderedFiles(folders.get(d.name) || [], d.name), paths = files.map(f => f.path);
+  const from = files.findIndex(f => f.key === d.key), tgt = files.findIndex(f => f.key === d.target.dataset.key);
+  if (from < 0 || tgt < 0) return;
+  const [p] = paths.splice(from, 1);
+  let to = paths.indexOf(files[tgt].path) + (d.after ? 1 : 0);
+  paths.splice(to, 0, p);
+  if (paths.every((x, i) => x === files[i].path)) return;   // 제자리
+  pushUndo(`${d.name} 파일 순서`);
+  const rec = ensureRecord(d.name);
+  rec.order = paths; rec.orderBy = who; rec.orderAt = Date.now();
+  rebuildCard(d.name);
+  if (current === d.name) updateMediaNav();
+  save();
+  say(`${d.name}: '${p}'을(를) ${to + 1}번째로 옮겼습니다.`);
+});
 $("btnOrderFirst").onclick = () => moveFile("first");
 $("btnOrderPrev").onclick = () => moveFile(-1);
 $("btnOrderNext").onclick = () => moveFile(1);
