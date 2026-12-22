@@ -2881,33 +2881,68 @@ const endThumbDrag = () => {
   const d = thumbDrag;
   thumbDrag = null;
   if (!d?.moved) return null;
-  d.ghost?.remove(); d.src.classList.remove("thumbDragging"); d.target?.classList.remove("dropBefore", "dropAfter");
+  d.src.classList.remove("thumbDragging"); d.target?.classList.remove("dropBefore", "dropAfter");
   const block = ev => { ev.stopPropagation(); ev.preventDefault(); };   // 끌기 끝의 클릭은 썸네일 열기로 치지 않음
   window.addEventListener("click", block, { capture: true, once: true });
   setTimeout(() => window.removeEventListener("click", block, true), 0);   // 클릭이 오지 않은 경우 다음 클릭을 막지 않게
   return d;
 };
-document.addEventListener("pointercancel", endThumbDrag);
+document.addEventListener("pointercancel", () => endThumbDrag()?.ghost?.remove());
 document.addEventListener("pointerup", () => {
   const d = endThumbDrag();
-  if (!d?.target) return;
-  const who = requireEvaluator();
-  if (!who) return;
+  if (!d) return;
+  const who = d.target && requireEvaluator();
   const files = orderedFiles(folders.get(d.name) || [], d.name), paths = files.map(f => f.path);
-  const from = files.findIndex(f => f.key === d.key), tgt = files.findIndex(f => f.key === d.target.dataset.key);
-  if (from < 0 || tgt < 0) return;
-  const [p] = paths.splice(from, 1);
-  let to = paths.indexOf(files[tgt].path) + (d.after ? 1 : 0);
-  paths.splice(to, 0, p);
-  if (paths.every((x, i) => x === files[i].path)) return;   // 제자리
+  const from = files.findIndex(f => f.key === d.key), tgt = d.target ? files.findIndex(f => f.key === d.target.dataset.key) : -1;
+  let p = null, to = -1;
+  if (who && from >= 0 && tgt >= 0) {
+    [p] = paths.splice(from, 1);
+    to = paths.indexOf(files[tgt].path) + (d.after ? 1 : 0);
+    paths.splice(to, 0, p);
+  }
+  const card = cards.get(d.name), oldBox = card?.querySelector(".thumbs");
+  if (!p || paths.every((x, i) => x === files[i].path) || !oldBox) {   // 놓을 곳이 없거나 제자리: 썸네일이 원래 자리로 돌아가는 모습만
+    flyBack(d);
+    return;
+  }
   pushUndo(`${d.name} 파일 순서`);
   const rec = ensureRecord(d.name);
   rec.order = paths; rec.orderBy = who; rec.orderAt = Date.now();
-  rebuildCard(d.name);
-  if (current === d.name) updateMediaNav();
   save();
+  reorderThumbs(card, d.name, oldBox, d.ghost.getBoundingClientRect(), d.key);
+  d.ghost.remove();
+  if (current === d.name) updateMediaNav();
   say(`${d.name}: '${p}'을(를) ${to + 1}번째로 옮겼습니다.`);
 });
+/* 순서를 바꾼 뒤 카드 전체를 다시 그리지 않고 그 카드의 썸네일 줄만 바꾸고, 각 썸네일이 예전 자리에서 새 자리로
+   미끄러져 가게 한다 (끌던 썸네일은 놓은 위치에서 새 자리로). 화면이 깜빡이지 않고 어떻게 재배열됐는지 보이게 하려는 것 */
+const THUMB_MOVE_MS = 180;
+function reorderThumbs(card, name, oldBox, ghostRect, dragKey) {
+  const before = new Map([...oldBox.children].filter(t => t.dataset.key).map(t => [t.dataset.key, t.getBoundingClientRect()]));
+  const box = buildThumbs(name);
+  const imgs = new Map([...oldBox.children].filter(t => t.dataset.key).map(t => [t.dataset.key, t.querySelector("img")]));   // 그려 둔 이미지를 옮겨 와 칸이 비지 않게
+  for (const t of box.children) { const img = imgs.get(t.dataset.key); if (img) { t.querySelector(".label")?.remove(); t.prepend(img); } }
+  oldBox.replaceWith(box);
+  loadThumbs(box);
+  markViewing(card, name);
+  for (const t of box.children) {
+    if (!t.dataset.key) continue;
+    const now = t.getBoundingClientRect(), was = t.dataset.key === dragKey ? ghostRect : before.get(t.dataset.key);
+    if (!was) { t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: THUMB_MOVE_MS }); continue; }   // 줄 밖에서 새로 들어온 썸네일
+    const dx = was.left + was.width / 2 - (now.left + now.width / 2), dy = was.top + was.height / 2 - (now.top + now.height / 2);
+    if (!dx && !dy) continue;
+    const lift = t.dataset.key === dragKey;
+    if (lift) t.style.zIndex = 5;
+    t.animate([{ transform: `translate(${dx}px, ${dy}px)${lift ? " rotate(-4deg) scale(.95)" : ""}` }, { transform: "none" }],
+      { duration: THUMB_MOVE_MS, easing: "cubic-bezier(.2,.7,.3,1)" }).finished.finally(() => { t.style.zIndex = ""; });
+  }
+}
+function flyBack(d) {   // 끌던 썸네일을 원래 자리로 되돌려 보낸 뒤 사라지게
+  const r = d.src.isConnected ? d.src.getBoundingClientRect() : null, g = d.ghost;
+  if (!r || !g) return g?.remove();
+  g.animate([{ left: g.style.left, top: g.style.top }, { left: r.left + "px", top: r.top + "px", transform: "none" }],
+    { duration: THUMB_MOVE_MS, easing: "cubic-bezier(.2,.7,.3,1)" }).finished.finally(() => g.remove());
+}
 $("btnOrderFirst").onclick = () => moveFile("first");
 $("btnOrderPrev").onclick = () => moveFile(-1);
 $("btnOrderNext").onclick = () => moveFile(1);
