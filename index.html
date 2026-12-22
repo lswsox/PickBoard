@@ -108,8 +108,9 @@ section.activePane>.head{box-shadow:inset 0 -2px 0 var(--accent)}
 .listTop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%}   /* 1행: 담당자 지정·해제 + 평가 대상 수, 2행: 검색·필터 */
 .tools{display:flex;gap:4px;flex-wrap:wrap}
 /* 필터 묶음 (맨 위 줄): 평가 리스트·순위표 공통 필터. 순위표 세로 공간을 쓰지 않으려고 맨 위 줄의 빈자리에 둔다 */
-.filterBar{position:relative;display:flex;gap:5px;align-items:center;margin-left:12px;padding:3px 5px 3px 0;background:#fff;border:1px solid #cbd5e1;border-radius:9px}
-.filterBar .fbLabel{display:flex;align-items:center;gap:4px;align-self:stretch;margin:-3px 2px -3px 0;padding:0 9px;border-radius:8px 0 0 8px;background:#64748b;color:#fff;font-size:12px;font-weight:700;cursor:default}
+.filterBar{position:relative;display:flex;gap:5px;align-items:center;margin-left:12px;padding:4px 5px 4px 10px;background:#64748b;border-radius:9px}
+.filterBar .fbLabel{display:flex;align-items:center;gap:4px;margin-right:3px;color:#fff;font-size:12px;font-weight:700;cursor:default}
+.filterBar #nameSearch:not(.on), .filterBar button{background:#fff;border-color:#fff}
 .listHead > .tools:has(> .missingTools[hidden]:only-child){display:none}   /* 필터를 맨 위로 옮긴 뒤 비는 둘째 줄을 접는다 */
 button.small{padding:2px 8px;font-size:12px}
 button.act{background:#e6f4ec;border-color:#3d9a6a;color:#136c45;font-weight:600}
