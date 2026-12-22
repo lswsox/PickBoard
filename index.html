@@ -202,6 +202,10 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .bonusBox{display:inline-flex;align-items:center;gap:4px;flex:none;margin-left:10px;font-size:12px;color:var(--sub)}
 .scorebox input.bonusInput{width:52px;font-weight:normal;font-size:12.5px;color:var(--text);background:#fff;border-color:var(--line)}   /* 가감점은 보조 칸: 기본 점수보다 눈에 덜 띄게 */
 .scorebox input.bonusInput:disabled{opacity:.45;background:#f3f4f6;border-color:var(--line)}
+/* 가감점 바탕색: 가점 초록, 감점 빨강 (0은 흰 바탕 그대로). 순위표를 훑을 때 가감점이 붙은 카드가 눈에 띄게.
+   파랑-빨강은 주식 시세(빨강=오름)와 거꾸로 읽힐 수 있어 초록-빨강을 쓴다 */
+.scorebox input.bonusInput.pos{background:#dcfce7;border-color:#86efac}
+.scorebox input.bonusInput.neg{background:#fee2e2;border-color:#fca5a5}
 .bonusTotal{font-size:17px;font-weight:800;color:#1f2328;font-variant-numeric:tabular-nums;flex:none}
 .bonusTotal:empty{display:none}
 .cmid{display:flex;gap:4px;margin:8px 0 6px}
@@ -1664,6 +1668,7 @@ function updateCard(card, name, rank) {
   if (document.activeElement !== input) input.value = s === null ? "" : fmt(s);
   const b = bonusOf(name);
   if (document.activeElement !== bonusInput) bonusInput.value = b === null ? "" : fmt(b);
+  bonusInput.classList.toggle("pos", b > 0); bonusInput.classList.toggle("neg", b < 0);   // 가점은 초록, 감점은 빨강 바탕 (저장된 값 기준)
   bonusInput.disabled = !$("evaluator").value.trim() || s === null;   // 점수가 없으면 가감점 칸을 잠근다
   bonusInput.title = s === null ? "점수를 먼저 입력해야 가감점을 넣을 수 있습니다." : BONUS_TIP;
   if (bonusInput.parentElement) bonusInput.parentElement.title = bonusInput.title;   // 잠긴 칸은 툴팁이 안 뜰 수 있어 감싼 칸에도
