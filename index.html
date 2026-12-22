@@ -107,6 +107,10 @@ section.activePane>.head{box-shadow:inset 0 -2px 0 var(--accent)}
 .listHead{position:relative;flex-wrap:wrap}
 .listTop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%}   /* 1행: 담당자 지정·해제 + 평가 대상 수, 2행: 검색·필터 */
 .tools{display:flex;gap:4px;flex-wrap:wrap}
+/* 필터 묶음 (맨 위 줄): 평가 리스트·순위표 공통 필터. 순위표 세로 공간을 쓰지 않으려고 맨 위 줄의 빈자리에 둔다 */
+.filterBar{position:relative;display:flex;gap:5px;align-items:center;margin-left:12px;padding:3px 5px 3px 0;background:#fff;border:1px solid #cbd5e1;border-radius:9px}
+.filterBar .fbLabel{display:flex;align-items:center;gap:4px;align-self:stretch;margin:-3px 2px -3px 0;padding:0 9px;border-radius:8px 0 0 8px;background:#64748b;color:#fff;font-size:12px;font-weight:700;cursor:default}
+.listHead > .tools:has(> .missingTools[hidden]:only-child){display:none}   /* 필터를 맨 위로 옮긴 뒤 비는 둘째 줄을 접는다 */
 button.small{padding:2px 8px;font-size:12px}
 button.act{background:#e6f4ec;border-color:#3d9a6a;color:#136c45;font-weight:600}
 button.act:hover:not(:disabled){background:#d2ecdd}
@@ -118,7 +122,7 @@ button.act:hover:not(:disabled){background:#d2ecdd}
 .missingTools label{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--danger);font-weight:600;cursor:pointer;white-space:nowrap}
 #btnDelMissing:not(:disabled){border-color:#e8a3a3;background:#fff5f5}
 #btnFilter.on,#btnFilterAsg.on,#btnFilterTag.on{border-color:var(--accent);color:var(--accent);background:var(--sel)}
-#filterPop{position:absolute;top:calc(100% - 2px);right:8px;z-index:5;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:8px 10px;min-width:210px;max-height:340px;overflow:auto}
+#filterPop{position:absolute;top:calc(100% + 4px);right:8px;z-index:30;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:8px 10px;min-width:210px;max-height:340px;overflow:auto}
 #filterPop[hidden]{display:none}
 #filterPop label{display:flex;gap:6px;align-items:center;margin:3px 0;white-space:nowrap}
 #filterPop label span{margin-left:auto;color:var(--sub);font-size:12px;padding-left:12px}
@@ -526,6 +530,13 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <button id="btnPick" class="primary">자료 폴더 지정</button>
   <button id="btnRecent" hidden>최근 폴더 다시 열기</button>
   <button id="btnRefresh" disabled>새로고침</button>
+  <span id="filterBar" class="filterBar" title="평가 리스트와 순위표에 함께 적용되는 필터"><span class="fbLabel"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 3h12l-4.5 5.5V13l-3 1.5V8.5z" fill="currentColor"/></svg>필터</span>
+    <input id="nameSearch" type="search" placeholder="🔍 이름 검색" disabled title="이름에 이 글자가 들어간 평가 대상만 표시 (Esc: 지우기)">
+    <button id="btnFilterAsg" class="small" disabled title="선택한 담당자가 지정된 평가 대상만 표시">담당자 필터 ▾</button>
+    <button id="btnFilter" class="small" disabled title="선택한 평가자가 점수·가감점·코멘트·태그·대표 썸네일을 입력한 평가 대상만 표시">평가자 필터 ▾</button>
+    <button id="btnFilterTag" class="small" disabled title="선택한 태그가 붙은 평가 대상만 표시">태그 필터 ▾</button>
+    <div id="filterPop" hidden></div>
+  </span>
   <span class="spacer"></span>
   <a id="btnManual" class="manualLink" href="PickBoard_manual.html" target="_blank" rel="noopener" title="도움말을 새 창에서 엽니다">📖 도움말</a>
   <input type="file" id="importFile" accept=".json,application/json" hidden>
@@ -546,15 +557,10 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
         </span>
         <strong>평가 대상 <span id="count"></span></strong></div>
       <span class="tools">
-        <input id="nameSearch" type="search" placeholder="🔍 이름 검색" disabled title="이름에 이 글자가 들어간 평가 대상만 표시 (Esc: 지우기)">
-        <button id="btnFilterAsg" class="small" disabled title="선택한 담당자가 지정된 평가 대상만 표시">담당자 필터 ▾</button>
-        <button id="btnFilter" class="small" disabled title="선택한 평가자가 점수·가감점·코멘트·태그·대표 썸네일을 입력한 평가 대상만 표시">평가자 필터 ▾</button>
-        <button id="btnFilterTag" class="small" disabled title="선택한 태그가 붙은 평가 대상만 표시">태그 필터 ▾</button>
-        <span id="missingTools" class="missingTools" hidden><span class="toolSep"></span>
+        <span id="missingTools" class="missingTools" hidden>
           <label title="이 PC의 자료 폴더에 없는 평가 대상(빨간 줄)만 표시"><input type="checkbox" id="missingOnly"> 폴더 없음만</label>
           <button id="btnDelMissing" class="small danger" disabled title="선택한 빨간 줄(폴더 없는 평가 대상)의 평가 기록을 삭제">기록 삭제</button></span>
       </span>
-      <div id="filterPop" hidden></div>
     </div>
     <div class="scroll">
       <table id="listTable">
