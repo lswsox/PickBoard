@@ -1523,10 +1523,16 @@ const thumbObserver = new IntersectionObserver(entries => {
    연 적이 없는 카드는 처음 5개 */
 const THUMB_MARGIN = 1;
 const thumbWin = new Map();   // 평가 대상 이름 → 썸네일 창 시작 위치 (파일 순번). 폴더를 열 때 비운다
+const thumbAnchor = new Map();   // 선택한 카드: 마지막으로 창을 맞춘 기준 '보는 파일@순번' (그대로면 창을 다시 맞추지 않는다)
+const viewAnchor = (name, files) => { const key = name === current ? currentFileKey : null; return key + "@" + files.findIndex(f => f.key === key); };
 function thumbStart(name, files) {
   const key = name === current ? currentFileKey : Object.hasOwn(lastViewed, name) ? name + "/" + lastViewed[name] : null;
   let start = thumbWin.get(name) ?? 0;
-  if (name === current || !thumbWin.has(name)) {   // 선택이 풀린 카드에 기억한 창이 있으면 손대지 않는다
+  /* 선택이 풀린 카드에 기억한 창이 있으면 손대지 않는다. 선택한 카드는 보는 파일이 바뀌었거나 그 파일의 순번이 바뀌었을 때만 맞춘다
+     (썸네일을 끌다 줄을 밀어 둔 위치가 보는 파일 쪽으로 되돌아가지 않게) */
+  const anchor = name === current ? viewAnchor(name, files) : null;
+  if (name === current ? thumbAnchor.get(name) !== anchor : !thumbWin.has(name)) {
+    if (anchor) thumbAnchor.set(name, anchor);
     const i = key ? files.findIndex(f => f.key === key) : -1;
     if (i >= 0 && i < start + THUMB_MARGIN) start = i - THUMB_MARGIN;                                    // 왼쪽 가장자리 → 왼쪽에 한 칸 남기고
     else if (i > start + COVER_MAX - 1 - THUMB_MARGIN) start = i - (COVER_MAX - 1 - THUMB_MARGIN);   // 오른쪽 가장자리 → 오른쪽에 한 칸 남기고
@@ -2892,20 +2898,60 @@ document.addEventListener("pointermove", e => {
   }
   d.ghost.style.left = e.clientX - d.ghost.offsetWidth / 2 + "px";
   d.ghost.style.top = e.clientY - d.ghost.offsetHeight / 2 + "px";
-  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".thumb[data-key]");
-  const ok = over && over.parentElement === d.src.parentElement && over !== d.src;
-  const after = ok && e.clientX > over.getBoundingClientRect().left + over.offsetWidth / 2;
+  d.lx = e.clientX; d.ly = e.clientY;
+  thumbHover(d);
+  thumbEdgeScroll(d);
+});
+function thumbHover(d) {   // 놓을 자리 표시 (지금 보이는 썸네일 줄 안에서)
+  const box = cards.get(d.name)?.querySelector(".thumbs");
+  const over = document.elementFromPoint(d.lx, d.ly)?.closest(".thumb[data-key]");
+  const ok = !!(over && box && over.parentElement === box && over.dataset.key !== d.key);
+  const after = ok && d.lx > over.getBoundingClientRect().left + over.offsetWidth / 2;
   if (d.target !== (ok ? over : null) || d.after !== after) {
     d.target?.classList.remove("dropBefore", "dropAfter");
     d.target = ok ? over : null; d.after = after;
     d.target?.classList.add(after ? "dropAfter" : "dropBefore");
   }
-});
+}
+/* 썸네일 줄 끝으로 끌고 가면 줄이 그쪽으로 한 칸씩 밀려(0.35초마다) 보이는 다섯 장 밖으로도 옮길 수 있다.
+   맨 앞·맨 뒤 썸네일의 바깥쪽 3할(또는 줄 바깥 ‹ › 쪽)에 머무는 동안 계속 민다. 머무는지는 마우스를 움직일 때만 판단하고
+   (미끄러지는 도중의 썸네일 위치로 판단하면 어긋남), 줄 끝에 닿으면 멈춘다 */
+const THUMB_EDGE_MS = 350;
+function thumbEdgeScroll(d) {
+  const box = cards.get(d.name)?.querySelector(".thumbs"), tiles = box ? [...box.children].filter(t => t.dataset.key) : [];
+  let dir = 0;
+  if (tiles.length) {
+    const a = tiles[0].getBoundingClientRect(), b = tiles.at(-1).getBoundingClientRect(), zone = a.width * 0.3;
+    const n = (folders.get(d.name) || []).length, start = +box.dataset.start;
+    if (d.ly > a.top - 24 && d.ly < a.bottom + 24) {
+      if (d.lx < a.left + zone && start > 0) dir = -1;
+      else if (d.lx > b.right - zone && start + COVER_MAX < n) dir = 1;
+    }
+  }
+  if (dir === d.dir) return;
+  clearInterval(d.timer); d.dir = dir; d.timer = null;
+  if (dir) d.timer = setInterval(() => thumbScrollStep(d), THUMB_EDGE_MS);
+}
+function thumbScrollStep(d) {
+  const card = cards.get(d.name), files = orderedFiles(folders.get(d.name) || [], d.name);
+  const start = thumbWin.get(d.name) ?? 0, next = Math.max(0, Math.min(start + d.dir, files.length - COVER_MAX));
+  if (!card || next === start || thumbDrag !== d) { clearInterval(d.timer); d.timer = null; d.dir = 0; return; }
+  thumbWin.set(d.name, next);
+  d.target?.classList.remove("dropBefore", "dropAfter"); d.target = null;
+  markViewing(card, d.name);   // 줄을 한 칸 밀어 다시 그림 (0.1초 미끄러짐)
+  const box = card.querySelector(".thumbs");
+  d.src = box.querySelector(`.thumb[data-key="${CSS.escape(d.key)}"]`) || d.src;   // 끌던 썸네일이 아직 보이면 흐리게 표시 유지
+  d.src.classList.add("thumbDragging");
+  setTimeout(() => { if (thumbDrag === d) thumbHover(d); }, 120);   // 미끄러짐(0.1초)이 끝난 뒤 놓을 자리 다시 표시 (도중에는 위치가 어긋남)
+}
 const endThumbDrag = () => {
   const d = thumbDrag;
   thumbDrag = null;
-  if (!d?.moved) return null;
+  if (!d) return null;
+  clearInterval(d.timer);
+  if (!d.moved) return null;
   d.src.classList.remove("thumbDragging"); d.target?.classList.remove("dropBefore", "dropAfter");
+  cards.get(d.name)?.querySelector(`.thumb[data-key="${CSS.escape(d.key)}"]`)?.classList.remove("thumbDragging");
   const block = ev => { ev.stopPropagation(); ev.preventDefault(); };   // 끌기 끝의 클릭은 썸네일 열기로 치지 않음
   window.addEventListener("click", block, { capture: true, once: true });
   setTimeout(() => window.removeEventListener("click", block, true), 0);   // 클릭이 오지 않은 경우 다음 클릭을 막지 않게
@@ -2943,6 +2989,7 @@ document.addEventListener("pointerup", () => {
 const THUMB_MOVE_MS = 180;
 function reorderThumbs(card, name, oldBox, ghostRect, dragKey) {
   const before = new Map([...oldBox.children].filter(t => t.dataset.key).map(t => [t.dataset.key, t.getBoundingClientRect()]));
+  if (name === current) thumbAnchor.set(name, viewAnchor(name, orderedFiles(folders.get(name) || [], name)));   // 놓은 자리의 줄을 그대로 둔다 (보는 파일 쪽으로 튀지 않게)
   const box = buildThumbs(name);
   const imgs = new Map([...oldBox.children].filter(t => t.dataset.key).map(t => [t.dataset.key, t.querySelector("img")]));   // 그려 둔 이미지를 옮겨 와 칸이 비지 않게
   for (const t of box.children) { const img = imgs.get(t.dataset.key); if (img) { t.querySelector(".label")?.remove(); t.prepend(img); } }
@@ -3076,7 +3123,7 @@ let lastViewed = {}, lastViewedTimer = null;
 const lastViewedKey = () => "pickboard.lastViewed." + project.id;
 function loadLastViewed() {
   try { lastViewed = JSON.parse(localStorage.getItem(lastViewedKey()) || "{}") || {}; } catch { lastViewed = {}; }
-  thumbWin.clear();   // 다른 폴더의 썸네일 창 위치가 섞이지 않게
+  thumbWin.clear(); thumbAnchor.clear();   // 다른 폴더의 썸네일 창 위치가 섞이지 않게
 }
 function rememberViewed(name, path) {
   if (!project || !name) return;
