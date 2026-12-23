@@ -330,7 +330,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:10px 0 30px}
     <tr><th style="width:70px">위치</th><th>내용</th></tr>
     <tr><td>윗줄</td><td>⠿ 드래그 손잡이 · <span class="btn">▼</span> 점수 <span class="btn">▲</span> · 가감점 칸 · 평가 대상 이름</td></tr>
     <tr><td>가운데</td><td>첫 칸은 <b>순위 · 등급 · 합계</b>(점수가 없으면 "미평가"), 나머지는 썸네일 5칸. 누르면 상세 보기에서 그 파일이 열립니다. 그림 썸네일을 만들 수 없는 파일은 <b>글자 썸네일</b>로 보입니다: <span class="tthumb"><b>PDF</b><small>기획서.pdf</small></span> 브라우저에서 미리 볼 수 없는 파일은 빨간 칸입니다: <span class="tthumb nop"><b>PPTX</b><small>기획서.pptx</small></span></td></tr>
-    <tr><td>아랫줄</td><td>코멘트 칸. 붙은 <b>태그</b>가 맨 앞에 <span class="tagchip">노란 칩</span>으로 보이고(누르면 태그 관리 창), 코멘트는 그 뒤부터 이어집니다. 칩 끝의 <span class="btn">+</span>를 누르면 그 자리에서 새 태그를 바로 붙일 수 있습니다. 코멘트 칸은 <b>선택한 카드에서 항상 열리고</b>, 선택하지 않은 카드는 코멘트가 없으면 접혀서(태그만 보임) 한 화면에 카드가 더 많이 보입니다.</td></tr>
+    <tr><td>아랫줄</td><td>코멘트 칸. 붙은 <b>태그</b>가 맨 앞에 <span class="tagchip">노란 칩</span>으로 보이고(누르면 태그 관리 창), 코멘트는 그 뒤부터 이어집니다. 칩 끝의 <span class="btn">+</span>를 누르면 그 자리에 태그 고르기 상자가 뜹니다. 기존 태그(회색)를 누르면 바로 붙고, 붙은 태그(노란색)를 다시 누르면 떨어집니다. 새 태그는 입력 후 <kbd>Enter</kbd>, 글자를 치면 목록이 좁혀집니다. 코멘트 칸은 <b>선택한 카드에서 항상 열리고</b>, 선택하지 않은 카드는 코멘트가 없으면 접혀서(태그만 보임) 한 화면에 카드가 더 많이 보입니다.</td></tr>
     <tr><td>위 테두리</td><td>지금 평가자가 <b>가장 최근에 바꾼 카드</b> 하나에만 <span class="recentchip">방금</span> 같은 딱지(바꾼 지 얼마나 지났는지)가 붙습니다. 어디까지 했는지 찾을 때 순위표 위의 <span class="btn">🔍 최근 카드</span>를 누르면 그 카드로 이동합니다.</td></tr>
   </table>
 </section>
@@ -383,7 +383,7 @@ footer{text-align:center;color:var(--sub);font-size:13px;padding:10px 0 30px}
         <li><span class="btn primary">저장</span>을 눌러야 반영됩니다. 새 태그 칸이 비어 있을 때 <kbd>Enter</kbd>를 눌러도 저장됩니다.</li>
       </ol>
       <ul>
-        <li>평가 카드의 <span class="btn">+</span> 칩으로도 바로 붙일 수 있습니다. 목록에서 <b>기존 태그를 고르면 바로</b> 붙고, 새 태그는 입력 칸에 쓰고 <kbd>Enter</kbd>를 누르면 붙습니다(쉼표로 여러 개). <kbd>Esc</kbd>로 닫습니다. 떼기는 태그 관리 창에서 합니다.</li>
+        <li>평가 카드의 <span class="btn">+</span> 칩을 누르면 작은 <b>태그 고르기 상자</b>가 떠서 [저장] 없이 바로 붙이고 뗄 수 있습니다. 회색 태그를 누르면 붙고, 노란 태그를 누르면 떨어집니다. 상자는 열린 채로 남아 여러 개를 연달아 고를 수 있고, 새 태그는 입력 후 <kbd>Enter</kbd>(쉼표로 여러 개), 글자를 치면 목록이 좁혀집니다. 바깥을 누르거나 <kbd>Esc</kbd>로 닫습니다.</li>
         <li>태그 이름에는 <b>쉼표(,)를 쓸 수 없습니다.</b> 쉼표 키를 누르면 입력한 태그가 바로 추가되고, 쉼표가 든 글을 붙여 넣으면 쉼표마다 나눠 여러 태그로 추가됩니다.</li>
       </ul>
     </div>
