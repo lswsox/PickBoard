@@ -220,8 +220,10 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .rankTile .crank{font-size:13px;font-weight:600;color:var(--sub);min-width:0;line-height:1.2}
 .rankTile .crank.on,.card[aria-current="true"] .rankTile .crank.on{color:#fff176;font-weight:bold;font-size:22px;line-height:32px;min-width:40px;padding:0 6px}
 .rankTile .tg{display:flex;align-items:center;gap:4px}
-.rankTile .cgrade{font-size:14px;min-width:0;padding:0 4px}
-.rankTile .bonusTotal{font-size:15px}
+.rankTile .cgrade{font-size:12px;min-width:0;padding:0 4px}
+.rankTile .bonusTotal{font-size:20px;font-weight:900;color:#111;background:#fff;border:2px solid #111;border-radius:6px;padding:0 5px;line-height:1.25}   /* 합계(순위 기준)를 위쪽 기본 점수 칸보다 눈에 띄게: 크게 + 검은 테두리 */
+.rankTile .bonusTotal[data-len="3"]{font-size:18px}.rankTile .bonusTotal[data-len="4"]{font-size:16px}.rankTile .bonusTotal[data-len="5"]{font-size:14px;padding:0 3px}.rankTile .bonusTotal[data-len="6"]{font-size:12px;padding:0 3px}
+.rankTile .tg.stack{flex-direction:column;gap:2px}.rankTile .tg.stack .bonusTotal:not([data-len="6"]){font-size:14px;padding:0 3px}   /* 등급 옆에 다 들어가지 않으면 등급 아래 줄로 (fitTotal) */
 .thumb{width:var(--thumb);height:var(--thumb);border:1px solid var(--line);border-radius:4px;background:#eef0f3;padding:0;position:relative;overflow:hidden;color:var(--sub);font-size:11px;font-weight:bold}
 .thumb .label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:3px;text-align:center;pointer-events:none}
 .thumb .label b{font-size:12px;letter-spacing:.3px}
@@ -1714,6 +1716,8 @@ function updateCard(card, name, rank) {
   bonusInput.title = s === null ? "점수를 먼저 입력해야 가감점을 넣을 수 있습니다." : BONUS_TIP;
   if (bonusInput.parentElement) bonusInput.parentElement.title = bonusInput.title;   // 잠긴 칸은 툴팁이 안 뜰 수 있어 감싼 칸에도
   total.textContent = totalOf(name) === null ? "" : fmt(totalOf(name));
+  total.dataset.len = total.textContent.length;   // 소수점·세 자리 합계는 글자를 줄여 첫 칸(썸네일 한 칸 너비)을 넘지 않게 (CSS)
+  fitTotal(card);
   if (document.activeElement !== comment) comment.value = record(name)?.comment || "";
   setCommentShown(card, name);
   comment.title = metaTitle(name);
@@ -1797,6 +1801,15 @@ $("btnRecentCard").onclick = () => {
   scrollRowIntoView(recentName);
   c.refs.recent.classList.remove("pulse"); void c.refs.recent.offsetWidth; c.refs.recent.classList.add("pulse");
 };
+/* 첫 칸의 [등급 · 합계]가 한 줄에 다 들어가지 않으면(예: "A+ 100", "A+ 97.5") 합계를 등급 아래 줄로 내린다.
+   글자 수만으로는 등급 글자(A / A+)와 숫자 폭에 따라 넘칠지 알 수 없어 실제 폭을 재서 정한다. 화면에 붙어 있을 때만 잴 수 있으므로
+   카드를 순위표에 넣은 뒤(renderBoard)와 합계가 바뀔 때 부른다 */
+function fitTotal(card) {
+  const tg = card?.querySelector(".rankTile .tg");
+  if (!tg?.isConnected) return;
+  tg.classList.remove("stack");
+  if (tg.scrollWidth > tg.parentElement.clientWidth - 6) tg.classList.add("stack");
+}
 function renderBoard() {
   const line = $("dropLine") || el("div", { id: "dropLine" });
   if (!allNames().length) {
@@ -1828,6 +1841,7 @@ function renderBoard() {
      포커스를 잃는 결과는 기존과 같다. */
   if ($("board").contains(document.activeElement)) document.activeElement.blur();
   $("board").replaceChildren(el("div", { id: "tieBands" }), ...nodes);
+  for (const n of nodes) if (n.classList?.contains("card")) fitTotal(n);
   layoutTieBands();
   markRecent();
 }
@@ -3379,7 +3393,13 @@ async function swapPreview(node, seq, url) {
   box.addEventListener("pointerdown", e => {
     if (e.button !== 0 || !["IMG", "VIDEO"].includes(e.target.tagName)) return;
     const video = e.target.tagName === "VIDEO";
-    if (!video) e.preventDefault();   // 이미지 끌어서 저장하기 방지
+    if (!video) {
+      e.preventDefault();   // 이미지 끌어서 저장하기 방지
+      /* preventDefault는 포커스 이동까지 막아서, 코멘트·설명을 입력하다 미리보기 이미지를 클릭해도 입력 칸에 커서가 남아
+         단축키가 계속 막혔다. 다른 곳을 클릭하면 입력 상태가 풀리는 보통의 동작(= Esc)과 같게 직접 풀어 준다 */
+      const t = document.activeElement;
+      if (t?.matches("input, textarea, select, [contenteditable]") && !t.closest("dialog")) t.blur();
+    }
     if (!box.classList.contains("pannable")) return;
     // 동영상은 조금 끌었을 때부터 화면 이동 (그냥 클릭하면 재생·정지)
     drag = { x: e.clientX, y: e.clientY, sl: box.scrollLeft, st: box.scrollTop, id: e.pointerId, on: !video };
