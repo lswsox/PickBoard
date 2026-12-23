@@ -531,6 +531,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
 .mapLink{display:inline-block;margin-top:6px;padding:3px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;text-decoration:none;color:var(--accent);background:#fff}
 .mapLink:hover{background:var(--sel)}
 .propNote{margin:10px 0 0;font-size:12px;color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:6px 9px}
+.kbdHint{display:inline-block;margin-left:4px;padding:0 4px;border:1px solid rgba(255,255,255,.6);border-radius:3px;font-size:11px;line-height:15px;opacity:.9}   /* 버튼의 단축키 표시 (↵ = Enter) */
 .dlgBtns{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:12px}
 @media (max-width:900px){body{height:auto}main{grid-template-columns:1fr}.split{display:none}section{min-height:320px;margin-bottom:8px}#previewWrap{flex:none}#preview{height:60vh;flex:none}}
 </style>
@@ -730,7 +731,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   </div>
   <div id="exCount"></div>
   <div class="box warnNote">🔐 <b>공용 PC에서 쓰셨나요?</b> 내보낸 뒤에도 평가는 이 브라우저에 그대로 남아 다음 사용자가 볼 수 있습니다. 작업을 마쳤으면 내보낸 파일을 챙긴 뒤 상단의 [평가 초기화]로 지우세요.</div>
-  <div class="dlgBtns"><button id="exCancel">취소</button><button id="exOk" class="primary">저장</button></div>
+  <div class="dlgBtns"><button id="exCancel">취소</button><button id="exOk" class="primary" title="저장 (Enter)">저장 <span class="kbdHint">↵</span></button></div>
 </dialog>
 
 <dialog id="mergeDlg">
@@ -3460,13 +3461,20 @@ function refreshViews(movedName) {
   const sc = $("boardScroll"), mc = movedName && cards.get(movedName);
   const pin = mc?.isConnected && mc.matches(":hover") ? mc.getBoundingClientRect().top : null;
   const s0 = sc.scrollTop;
+  const idxOf = () => [...$("board").querySelectorAll(":scope > .card")].findIndex(c => c.dataset.name === movedName);
+  const idx0 = pin !== null ? idxOf() : -1;
   renderBoard(); renderList(); updateDetailScore(); markEvaluator();
   if (!movedName) return;
   if (pin !== null && mc.isConnected) {
     const board = $("board");
     let want = sc.scrollTop + mc.getBoundingClientRect().top - pin;
     // 맨 위·맨 아래 근처라 스크롤만으로 맞출 수 없으면, 마우스가 카드를 떠날 때까지 순위표 위·아래에 빈 여백을 잠시 둔다
-    const padT = Math.max(0, -want), padB = Math.max(0, want - (sc.scrollHeight - sc.clientHeight));
+    /* 여백은 카드가 다른 카드를 앞질러(또는 뒤로) 순서가 바뀐 경우에만 둔다.
+       순서는 그대로인데 위쪽 구분선만 바뀌어 카드가 조금 움직인 경우(예: 맨 위 카드의 가감점을 올려 동점이 풀리면
+       "동점" 구분선이 없어져 카드가 한 줄 위로 올라감)에 여백을 두면, 순위표 맨 위에 빈 공간이 생기고
+       카드가 구분선 자리에서 떨어져 엉뚱한 위치에 있는 것처럼 보인다. 이때는 카드가 구분선 높이만큼 움직이는 것을 허용한다 */
+    const reordered = idxOf() !== idx0;
+    const padT = reordered ? Math.max(0, -want) : 0, padB = reordered ? Math.max(0, want - (sc.scrollHeight - sc.clientHeight)) : 0;
     if (padT || padB) {
       board.style.paddingTop = (parseFloat(board.style.paddingTop) || 8) + padT + "px";   // 이미 둔 여백에 더한다
       board.style.paddingBottom = (parseFloat(board.style.paddingBottom) || 8) + padB + "px";
@@ -3648,6 +3656,12 @@ $("exportDlg").addEventListener("click", e => {
   updateExportCount();
 });
 $("exCancel").onclick = () => $("exportDlg").close();
+/* 평가 저장 창: Enter = [저장] (체크박스에 포커스가 있어도). 다른 버튼에 포커스가 있으면 그 버튼이 눌리도록 둔다 */
+$("exportDlg").addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.isComposing || e.target.closest("button")) return;
+  e.preventDefault();
+  if (!$("exOk").disabled) $("exOk").click();
+});
 $("exOk").onclick = async () => {
   const { names, partial } = exportSelection();
   const candidates = {};
@@ -4384,6 +4398,16 @@ document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || e.defaultPrevented) return;
   const t = document.activeElement;
   if (!t || t.closest("dialog") || !t.matches("input, textarea, select, video, audio, [contenteditable]")) return;
+  t.blur();
+});
+/* 다른 창(탐색기, 언리얼 엔진 등)을 클릭해 브라우저 창을 떠나면 Esc를 누른 것과 같게 글 입력 상태를 푼다.
+   취지: 브라우저는 창을 떠났다 돌아와도 입력 칸의 커서를 그대로 살려 두므로, 돌아와서 단축키(←→, Space, Ctrl+V 등)를 누르면
+   입력 칸에 글자로 들어가거나 막힌다. 다른 창을 보며 평가하다 돌아오는 일이 잦아, 돌아오면 바로 단축키를 쓸 수 있게 한다.
+   입력한 내용은 그대로 둔다. 대화창 안의 입력 칸은 Esc와 마찬가지로 건드리지 않는다 */
+window.addEventListener("blur", e => {
+  if (e.target !== window) return;
+  const t = document.activeElement;
+  if (!t || t.closest("dialog") || !t.matches("input, textarea, select, [contenteditable]")) return;
   t.blur();
 });
 /* Ctrl+S 평가 저장 · Ctrl+O 평가 불러오기 (브라우저의 페이지 저장·파일 열기 대신). 글 입력 중에도 동작, 다른 창이 떠 있으면 무시 */
