@@ -453,6 +453,7 @@ body.locked .ccomment{background:#f4f5f7;color:var(--sub)}
 .evaluator input{width:120px;font:inherit;font-weight:normal;border:1px solid var(--line);border-radius:6px;padding:4px 6px}
 .evaluator input.need{border-color:var(--danger);background:#fff5f5}
 .meta{color:var(--sub);font-size:12px}
+dialog:focus{outline:none}
 dialog{border:1px solid var(--line);border-radius:10px;padding:16px 18px;width:min(680px,94vw)}
 #asgDlg{width:min(460px,94vw)}
 .asgField{display:flex;align-items:center;gap:8px;margin:12px 0 8px;font-weight:600}
@@ -719,7 +720,7 @@ tr.need td.status{outline:2px solid #dc2626;outline-offset:-2px}
   <div class="dlgBtns"><button id="tagCancel">취소</button><button id="tagOk" class="primary">저장</button></div>
 </dialog>
 
-<dialog id="exportDlg">
+<dialog id="exportDlg" tabindex="-1">
   <h3>평가 저장</h3>
   <div class="mgNote" style="margin-bottom:6px">평가는 이 브라우저에 자동 저장되어 있습니다. 이 창은 백업·다른 PC로 옮기기·병합용 파일(JSON)로 남길 때 씁니다.</div>
   <div class="mgNote">체크한 담당자 <b>또는</b> 체크한 평가자에 하나라도 해당하는 평가 대상의 평가를 모두 내보냅니다. 처음에는 평가 리스트의 현재 필터가 적용되어 있습니다.</div>
@@ -3648,6 +3649,10 @@ $("btnExport").onclick = () => {
   exportBoxes("exEval", "evaluator");
   updateExportCount();
   $("exportDlg").showModal();
+  /* 창을 열면 브라우저가 첫 체크박스에 포커스를 준다. 그 상태로 Enter를 누르면 (키보드 조작이라) 그 체크박스에 포커스 테두리가
+     잠깐 그려져 체크박스가 눌린 것처럼 보이므로, 포커스를 창 자체에 둔다. Enter는 아래 keydown에서 [저장]으로 처리되고,
+     Tab을 누르면 첫 체크박스부터 차례로 이동한다 */
+  $("exportDlg").focus();
 };
 $("exportDlg").addEventListener("click", e => {
   const id = e.target.dataset?.all || e.target.dataset?.none;
